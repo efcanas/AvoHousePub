@@ -353,6 +353,13 @@ body.avochristmas-modal-open{
   visibility:visible;
   pointer-events:auto;
 }
+.avochristmas-modal-poster-wrap{
+  position:relative;
+  flex:0 1 auto;
+  width:min(100vw, 81.7834dvh);
+  max-height:100dvh;
+  aspect-ratio:1284 / 1570;
+}
 .avochristmas-modal-poster{
   display:block;
   width:100%;
@@ -372,8 +379,8 @@ body.avochristmas-modal-open{
 .avochristmas-modal-close{
   position:absolute;
   z-index:1;
-  top:max(14px, calc(env(safe-area-inset-top) + 10px));
-  right:max(14px, calc(env(safe-area-inset-right) + 10px));
+  top:10px;
+  right:10px;
   display:flex;
   align-items:center;
   justify-content:center;
@@ -519,16 +526,18 @@ body.avochristmas-modal-open{
 
 
 <div class="avochristmas-modal" id="avochristmasModal" role="dialog" aria-modal="true" aria-label="Publicidad AvoChristmas III" aria-hidden="true" hidden>
-  <img
-    class="avochristmas-modal-poster"
-    src="imagenes/AvoChristmasIII.jpg"
-    alt="AvoChristmas III. La tradición de diciembre vuelve a servirse. Mezcladita de temporada, tercera edición, Navidad 2026."
-    fetchpriority="high"
-    decoding="async"
-  >
-  <button class="avochristmas-modal-close" id="avochristmasModalClose" type="button" aria-label="Cerrar publicidad AvoChristmas III" title="Cerrar">
-    <span aria-hidden="true">&times;</span>
-  </button>
+  <div class="avochristmas-modal-poster-wrap">
+    <img
+      class="avochristmas-modal-poster"
+      src="imagenes/AvoChristmasIII.jpg"
+      alt="AvoChristmas III. La tradición de diciembre vuelve a servirse. Mezcladita de temporada, tercera edición, Navidad 2026."
+      fetchpriority="high"
+      decoding="async"
+    >
+    <button class="avochristmas-modal-close" id="avochristmasModalClose" type="button" aria-label="Cerrar publicidad AvoChristmas III" title="Cerrar">
+      <span aria-hidden="true">&times;</span>
+    </button>
+  </div>
 </div>
 
 <script>
