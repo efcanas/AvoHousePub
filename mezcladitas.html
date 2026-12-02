@@ -411,15 +411,20 @@ body.avochristmas-modal-open{
   background:rgba(0,0,0,.97);
   -webkit-backdrop-filter:blur(9px);
   backdrop-filter:blur(9px);
-  opacity:0;
-  visibility:hidden;
-  pointer-events:none;
-  transition:opacity .38s ease, visibility .38s ease;
-}
-.avochristmas-modal.is-visible{
   opacity:1;
   visibility:visible;
   pointer-events:auto;
+  animation:avochristmasModalEnter .42s ease both;
+  transition:opacity .38s ease, visibility .38s ease;
+}
+.avochristmas-modal.is-closing{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+@keyframes avochristmasModalEnter{
+  from{opacity:0;}
+  to{opacity:1;}
 }
 .avochristmas-modal-poster-wrap{
   position:relative;
@@ -436,13 +441,18 @@ body.avochristmas-modal-open{
   max-height:100%;
   object-fit:contain;
   object-position:center;
-  opacity:.9;
-  transform:scale(.975);
-  transition:transform .55s cubic-bezier(.2,.75,.25,1), opacity .45s ease;
-}
-.avochristmas-modal.is-visible .avochristmas-modal-poster{
   opacity:1;
   transform:scale(1);
+  animation:avochristmasPosterEnter .55s cubic-bezier(.2,.75,.25,1) both;
+  transition:transform .38s ease, opacity .38s ease;
+}
+.avochristmas-modal.is-closing .avochristmas-modal-poster{
+  opacity:.92;
+  transform:scale(.985);
+}
+@keyframes avochristmasPosterEnter{
+  from{opacity:.75;transform:scale(.975);}
+  to{opacity:1;transform:scale(1);}
 }
 .avochristmas-modal-close{
   position:absolute;
@@ -492,14 +502,18 @@ body.avochristmas-modal-open{
   .avochristmas-modal-close{
     transition:none;
   }
+  .avochristmas-modal,
+  .avochristmas-modal-poster{
+    animation:none;
+  }
 }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
-<script src="menu-public.js?v=20261023-3" defer></script>
+<script src="menu-public.js?v=20261202-2" defer></script>
 </head>
 
-<body class="menu-data-pending" data-menu-section="mezcladitas">
+<body class="menu-data-pending avochristmas-modal-open" data-menu-section="mezcladitas">
 
 <header class="header">
   <img src="LogoPrincipal.png" class="logo" alt="AvoHouse Pub">
@@ -606,7 +620,7 @@ body.avochristmas-modal-open{
 
 
 
-<div class="avochristmas-modal" id="avochristmasModal" role="dialog" aria-modal="true" aria-label="Publicidad AvoChristmas III" aria-hidden="true" hidden>
+<div class="avochristmas-modal" id="avochristmasModal" role="dialog" aria-modal="true" aria-label="Publicidad AvoChristmas III" aria-hidden="false">
   <div class="avochristmas-modal-poster-wrap">
     <img
       class="avochristmas-modal-poster"
@@ -635,21 +649,19 @@ body.avochristmas-modal-open{
       hideTimer = null;
     }
     modal.hidden = false;
+    modal.classList.remove('is-closing');
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('avochristmas-modal-open');
-    window.requestAnimationFrame(function(){
-      modal.classList.add('is-visible');
-    });
   }
 
   function closeAvoChristmas(){
-    modal.classList.remove('is-visible');
+    modal.classList.add('is-closing');
     modal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('avochristmas-modal-open');
 
     if (hideTimer !== null) window.clearTimeout(hideTimer);
     hideTimer = window.setTimeout(function(){
-      if (!modal.classList.contains('is-visible')) modal.hidden = true;
+      if (modal.classList.contains('is-closing')) modal.hidden = true;
       hideTimer = null;
     }, 400);
   }
@@ -657,7 +669,7 @@ body.avochristmas-modal-open{
   closeButton.addEventListener('click', closeAvoChristmas);
 
   document.addEventListener('keydown', function(event){
-    if (event.key === 'Escape' && !modal.hidden && modal.classList.contains('is-visible')) {
+    if (event.key === 'Escape' && !modal.hidden && !modal.classList.contains('is-closing')) {
       closeAvoChristmas();
     }
   });
