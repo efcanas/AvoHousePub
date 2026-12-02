@@ -107,7 +107,30 @@
     image.setAttribute("role", "button");
     image.setAttribute("aria-label", "Ampliar imagen: " + (item.name || section.title));
     if (index === 0) image.fetchPriority = "high";
-    card.appendChild(image);
+
+    const isUnavailableAloha = section.id === "mezcladitas" && item.id === "aloha";
+    if (isUnavailableAloha) {
+      const media = document.createElement("div");
+      media.className = "product-unavailable-media";
+
+      const cross = document.createElement("span");
+      cross.className = "product-unavailable-cross";
+      cross.setAttribute("aria-hidden", "true");
+
+      const label = document.createElement("span");
+      label.className = "product-unavailable-label";
+      label.textContent = "NO DISPONIBLE";
+      label.setAttribute("aria-hidden", "true");
+
+      media.appendChild(image);
+      media.appendChild(cross);
+      media.appendChild(label);
+      card.classList.add("product-card-unavailable");
+      card.setAttribute("aria-label", "Aloha: temporalmente no disponible para la venta");
+      card.appendChild(media);
+    } else {
+      card.appendChild(image);
+    }
 
     if (section.show_names && item.name) {
       const name = document.createElement("div");
