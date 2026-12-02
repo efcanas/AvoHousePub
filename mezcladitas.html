@@ -320,6 +320,95 @@ body.menu-data-pending[data-menu-section="firma"] .spacer{visibility:hidden}
   line-height:1.55;
 }
 
+
+/* Ventana promocional AvoChristmas III */
+body.avochristmas-modal-open{
+  overflow:hidden;
+}
+.avochristmas-modal[hidden]{
+  display:none !important;
+}
+.avochristmas-modal{
+  position:fixed;
+  inset:0;
+  z-index:5000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:100%;
+  height:100dvh;
+  overflow:hidden;
+  padding:0;
+  background:rgba(0,0,0,.97);
+  -webkit-backdrop-filter:blur(9px);
+  backdrop-filter:blur(9px);
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  transition:opacity .38s ease, visibility .38s ease;
+}
+.avochristmas-modal.is-visible{
+  opacity:1;
+  visibility:visible;
+  pointer-events:auto;
+}
+.avochristmas-modal-poster{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  object-position:center;
+  opacity:.9;
+  transform:scale(.975);
+  transition:transform .55s cubic-bezier(.2,.75,.25,1), opacity .45s ease;
+}
+.avochristmas-modal.is-visible .avochristmas-modal-poster{
+  opacity:1;
+  transform:scale(1);
+}
+.avochristmas-modal-close{
+  position:absolute;
+  z-index:1;
+  top:max(14px, calc(env(safe-area-inset-top) + 10px));
+  right:max(14px, calc(env(safe-area-inset-right) + 10px));
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:48px;
+  height:48px;
+  padding:0 0 3px;
+  border:1px solid rgba(255,255,255,.8);
+  border-radius:50%;
+  color:#fff;
+  background:rgba(0,0,0,.68);
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+  box-shadow:0 3px 18px rgba(0,0,0,.45);
+  font-family:Arial,sans-serif;
+  font-size:35px;
+  font-weight:300;
+  line-height:1;
+  cursor:pointer;
+  transition:background .2s ease, transform .2s ease;
+}
+.avochristmas-modal-close:hover{
+  background:rgba(150,20,20,.88);
+  transform:scale(1.06);
+}
+.avochristmas-modal-close:focus-visible{
+  outline:2px solid #d4af37;
+  outline-offset:4px;
+}
+@media(prefers-reduced-motion:reduce){
+  .avochristmas-modal,
+  .avochristmas-modal-poster,
+  .avochristmas-modal-close{
+    transition:none;
+  }
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
@@ -428,6 +517,68 @@ body.menu-data-pending[data-menu-section="firma"] .spacer{visibility:hidden}
 
 
 
+
+<div class="avochristmas-modal" id="avochristmasModal" role="dialog" aria-modal="true" aria-label="Publicidad AvoChristmas III" aria-hidden="true" hidden>
+  <img
+    class="avochristmas-modal-poster"
+    src="imagenes/AvoChristmasIII.jpg"
+    alt="AvoChristmas III. La tradición de diciembre vuelve a servirse. Mezcladita de temporada, tercera edición, Navidad 2026."
+    fetchpriority="high"
+    decoding="async"
+  >
+  <button class="avochristmas-modal-close" id="avochristmasModalClose" type="button" aria-label="Cerrar publicidad AvoChristmas III" title="Cerrar">
+    <span aria-hidden="true">&times;</span>
+  </button>
+</div>
+
+<script>
+(function(){
+  const modal = document.getElementById('avochristmasModal');
+  const closeButton = document.getElementById('avochristmasModalClose');
+  if (!modal || !closeButton) return;
+
+  let hideTimer = null;
+
+  function openAvoChristmas(){
+    if (hideTimer !== null) {
+      window.clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('avochristmas-modal-open');
+    window.requestAnimationFrame(function(){
+      modal.classList.add('is-visible');
+    });
+  }
+
+  function closeAvoChristmas(){
+    modal.classList.remove('is-visible');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('avochristmas-modal-open');
+
+    if (hideTimer !== null) window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(function(){
+      if (!modal.classList.contains('is-visible')) modal.hidden = true;
+      hideTimer = null;
+    }, 400);
+  }
+
+  closeButton.addEventListener('click', closeAvoChristmas);
+
+  document.addEventListener('keydown', function(event){
+    if (event.key === 'Escape' && !modal.hidden && modal.classList.contains('is-visible')) {
+      closeAvoChristmas();
+    }
+  });
+
+  openAvoChristmas();
+
+  window.addEventListener('pageshow', function(event){
+    if (event.persisted) openAvoChristmas();
+  });
+})();
+</script>
 
 <script>
 if ('serviceWorker' in navigator) {
