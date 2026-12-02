@@ -173,6 +173,74 @@ transition:0.3s;
 transform:scale(1.05);
 }
 
+/* Marca provisional de producto no disponible: Aloha */
+.product-unavailable-media{
+  position:relative;
+  overflow:hidden;
+  margin-bottom:15px;
+  border-radius:12px;
+}
+.product-unavailable-media img{
+  display:block;
+  margin-bottom:0;
+  filter:brightness(.72);
+}
+.product-unavailable-media::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:1;
+  background:rgba(0,0,0,.12);
+  pointer-events:none;
+}
+.product-unavailable-cross{
+  position:absolute;
+  z-index:2;
+  top:50%;
+  left:50%;
+  width:48%;
+  height:48%;
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+}
+.product-unavailable-cross::before,
+.product-unavailable-cross::after{
+  content:"";
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:100%;
+  height:7px;
+  border-radius:6px;
+  background:#ff1725;
+  box-shadow:0 0 5px rgba(255,23,37,.95),0 0 15px rgba(255,23,37,.72);
+  transform-origin:center;
+}
+.product-unavailable-cross::before{
+  transform:translate(-50%,-50%) rotate(45deg);
+}
+.product-unavailable-cross::after{
+  transform:translate(-50%,-50%) rotate(-45deg);
+}
+.product-unavailable-label{
+  position:absolute;
+  z-index:2;
+  left:50%;
+  bottom:14px;
+  transform:translateX(-50%);
+  padding:6px 11px;
+  border:1px solid rgba(255,65,75,.9);
+  border-radius:5px;
+  color:#fff;
+  background:rgba(105,0,8,.88);
+  font-size:clamp(9px,1.8vw,12px);
+  font-weight:800;
+  letter-spacing:1.2px;
+  line-height:1.2;
+  white-space:nowrap;
+  pointer-events:none;
+}
+
 /* NEÓN CORRECTO */
 
 .dorada-grid img{
@@ -461,8 +529,12 @@ body.avochristmas-modal-open{
 <div class="price">$20.000</div>
 </div>
 
-<div class="product-card">
-<img src="productos/Aloha.webp" loading="eager" decoding="async">
+<div class="product-card product-card-unavailable" aria-label="Aloha: temporalmente no disponible para la venta">
+<div class="product-unavailable-media">
+<img src="productos/Aloha.webp" alt="Aloha - temporalmente no disponible" loading="eager" decoding="async">
+<span class="product-unavailable-cross" aria-hidden="true"></span>
+<span class="product-unavailable-label">NO DISPONIBLE</span>
+</div>
 <div class="price">$20.000</div>
 </div>
 
