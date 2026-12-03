@@ -24,7 +24,7 @@ const FROM_EMAIL = "AvoHouse <noreply@avohousepub.com>";
 
 // Only aliases explicitly approved for public marketing campaigns belong here.
 // No current transactional or account-notification template is campaign-enabled.
-const MASS_CAMPAIGN_TEMPLATE_ALIASES = new Set<string>([]);
+const MASS_CAMPAIGN_TEMPLATE_ALIASES = new Set<string>(["avohouse-avochristmas-iii-2026"]);
 
 const ALLOWED_ORIGINS = new Set([
   "https://avohousepub.com",
