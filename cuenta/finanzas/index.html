@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>AvoHouse · Finanzas · Administración</title>
+<link rel="stylesheet" href="../admin/header.css?v=20261203-1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f5f5f5;background:#090b0e url("../../Fondo.webp") center/cover fixed no-repeat;position:relative;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:0;pointer-events:none}
+.page{position:relative;z-index:1;width:min(1160px,100%);min-height:100vh;margin:0 auto;padding:280px 20px 60px}
+.hidden{display:none!important}
+.card{margin:12px 0;padding:22px;background:rgba(21,23,28,.95);border:1px solid #2c3038;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.session-gate{position:fixed;inset:0;z-index:1800;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}
+.session-gate[hidden]{display:none!important}
+.session-gate-card{width:min(390px,100%);padding:22px;border:1px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(19,22,28,.97);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.session-gate-title{font-size:16px;font-weight:800}
+.session-gate-status{margin-top:7px;color:#9ca3af;font-size:12px;line-height:1.5}
+.auth-card{width:min(470px,100%);margin:12px auto}
+.auth-card h1{margin:0 0 8px;font-size:22px}
+.auth-card p{margin:0 0 16px;color:#aeb5be;font-size:13px;line-height:1.55}
+label{display:block;margin:12px 0 5px;color:#aeb5be;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+input{width:100%;height:44px;margin:0;padding:0 13px;border:1px solid #2c3038;border-radius:11px;background:#101217;color:#f5f5f5;font:inherit;font-size:15px;outline:none}
+input:focus{border-color:#b8ff39}
+button{font:inherit}
+.primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin-top:16px;padding:0 16px;border:0;border-radius:10px;background:#b8ff39;color:#111;font-size:13px;font-weight:800;cursor:pointer}
+.primary:disabled{opacity:.5;cursor:default}
+#loginStatus{min-height:18px;margin-top:10px;color:#ffb7b7;font-size:12px;line-height:1.45}
+#adminArea{display:block}
+.hero-card{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:25px 26px}
+.eyebrow{margin-bottom:9px;color:#b8ff39;font-size:10px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
+.hero-card h1{margin:0;color:#f5f5f5;font-size:clamp(25px,4vw,34px);font-weight:800;letter-spacing:.2px}
+.hero-card p{margin:8px 0 0;color:#aeb5be;font-size:14px;line-height:1.55}
+.module-tag{flex:0 0 auto;padding:7px 11px;border:1px solid rgba(184,255,57,.28);border-radius:30px;background:rgba(184,255,57,.07);color:#c9f99b;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.empty-card{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 22px}
+.empty-icon{width:52px;height:52px;display:grid;place-items:center;margin-bottom:15px;border:1px solid rgba(184,255,57,.28);border-radius:16px;background:rgba(184,255,57,.06);color:#b8ff39}
+.empty-icon svg{width:25px;height:25px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.empty-card h2{margin:0;color:#f5f5f5;font-size:17px;font-weight:800}
+.empty-card p{max-width:540px;margin:8px 0 0;color:#8f96a3;font-size:13px;line-height:1.6}
+@media(max-width:640px){
+  .page{padding:280px 13px 36px}
+  .card{padding:19px 16px}
+  .hero-card{align-items:flex-start;flex-direction:column;gap:14px}
+  .module-tag{align-self:flex-start}
+  .empty-card{min-height:230px;padding:28px 17px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="adminHeaderMount" data-section="finances"></div>
+  <script src="../admin/header.js?v=20261203-1"></script>
+
+  <div id="sessionGate" class="session-gate" role="status" aria-live="polite">
+    <div class="session-gate-card">
+      <div class="session-gate-title">Finanzas · Administración</div>
+      <div id="sessionGateStatus" class="session-gate-status">Verificando sesión administrativa…</div>
+    </div>
+  </div>
+
+  <section id="loginCard" class="card auth-card hidden">
+    <h1>Finanzas</h1>
+    <p>Inicia sesión con una cuenta autorizada para acceder a la administración de AvoHouse.</p>
+    <form id="loginForm">
+      <label for="adminEmail">Correo electrónico</label>
+      <input id="adminEmail" type="email" autocomplete="username" required>
+      <label for="adminPassword">Contraseña</label>
+      <input id="adminPassword" type="password" autocomplete="current-password" required>
+      <button id="loginBtn" class="primary" type="submit">Iniciar sesión</button>
+      <div id="loginStatus" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <main id="adminArea" class="hidden">
+    <section class="card hero-card">
+      <div>
+        <div class="eyebrow">Administración · AvoHouse</div>
+        <h1>Finanzas</h1>
+        <p>Espacio de control financiero de AvoHouse.</p>
+      </div>
+      <span class="module-tag">Nuevo apartado</span>
+    </section>
+
+    <section class="card empty-card">
+      <div class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 19.5h16"></path>
+          <path d="M6.5 16V11"></path>
+          <path d="M12 16V6.5"></path>
+          <path d="M17.5 16V9"></path>
+          <path d="m5.5 8 5-4 5 2 3-3"></path>
+        </svg>
+      </div>
+      <h2>Área creada</h2>
+      <p>La categoría Finanzas está habilitada. Las herramientas y los registros de control financiero se incorporarán en este espacio.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const SUPABASE_URL = 'https://tjarildqqxtjmafpiyuz.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Clp6KIiLE-gKHGu3Lp8E2A_DxYhFBdT';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage,
+      storageKey: 'sb-tjarildqqxtjmafpiyuz-auth-token'
+    }
+  });
+
+  const $ = (id) => document.getElementById(id);
+  let entering = false;
+
+  function showLogin(message=''){
+    $('sessionGate').hidden = true;
+    $('loginCard').classList.remove('hidden');
+    $('adminArea').classList.add('hidden');
+    $('logoutBtn')?.classList.add('hidden');
+    $('loginStatus').textContent = message;
+    window.ahAdminHeaderSyncContentOffset?.();
+  }
+
+  function showAdmin(){
+    $('sessionGate').hidden = true;
+    $('loginCard').classList.add('hidden');
+    $('adminArea').classList.remove('hidden');
+    $('logoutBtn')?.classList.remove('hidden');
+    window.ahAdminHeaderSyncContentOffset?.();
+  }
+
+  async function isCurrentUserAdmin(){
+    const {data:userData,error:userError} = await db.auth.getUser();
+    if(userError) throw userError;
+    const user = userData?.user;
+    if(!user) return false;
+
+    const {data:admin,error:adminError} = await db
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id',user.id)
+      .maybeSingle();
+    if(adminError) throw adminError;
+    return Boolean(admin);
+  }
+
+  async function enterAdmin(){
+    if(entering) return;
+    entering = true;
+    $('sessionGate').hidden = false;
+    $('sessionGateStatus').textContent = 'Verificando permisos administrativos…';
+    $('loginCard').classList.add('hidden');
+    $('adminArea').classList.add('hidden');
+
+    try{
+      const {data:sessionData,error:sessionError} = await db.auth.getSession();
+      if(sessionError) throw sessionError;
+      if(!sessionData?.session?.user){
+        showLogin();
+        return;
+      }
+
+      const allowed = await isCurrentUserAdmin();
+      if(!allowed){
+        await db.auth.signOut();
+        showLogin('Esta cuenta no tiene permisos de administración.');
+        return;
+      }
+      showAdmin();
+    }catch(error){
+      showLogin('No fue posible verificar los permisos. Revisa la conexión e inténtalo nuevamente.');
+    }finally{
+      entering = false;
+    }
+  }
+
+  $('loginForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('loginBtn').disabled = true;
+    $('loginStatus').textContent = 'Verificando acceso…';
+    try{
+      const {error} = await db.auth.signInWithPassword({
+        email:$('adminEmail').value.trim(),
+        password:$('adminPassword').value
+      });
+      if(error){
+        $('loginStatus').textContent = 'No fue posible iniciar sesión con esos datos.';
+        return;
+      }
+      const allowed = await isCurrentUserAdmin();
+      if(!allowed){
+        await db.auth.signOut();
+        $('loginStatus').textContent = 'Esta cuenta no tiene permisos de administración.';
+        return;
+      }
+      showAdmin();
+    }catch(error){
+      $('loginStatus').textContent = 'No fue posible verificar el acceso. Inténtalo nuevamente.';
+    }finally{
+      $('loginBtn').disabled = false;
+    }
+  });
+
+  $('logoutBtn')?.addEventListener('click', async () => {
+    $('logoutBtn').disabled = true;
+    try{
+      await db.auth.signOut();
+      showLogin('La sesión se cerró correctamente.');
+    }catch(error){
+      $('loginStatus').textContent = 'No fue posible cerrar la sesión.';
+    }finally{
+      $('logoutBtn').disabled = false;
+    }
+  });
+
+  db.auth.onAuthStateChange((event) => {
+    if(event === 'SIGNED_OUT') showLogin();
+  });
+
+  enterAdmin();
+})();
+</script>
+</body>
+</html>
