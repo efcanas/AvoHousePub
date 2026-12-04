@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex,nofollow">
 <title>AvoHouse · Finanzas · Administración</title>
-<link rel="stylesheet" href="../admin/header.css?v=20261203-1">
+<link rel="stylesheet" href="../admin/header.css?v=20261203-2">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
@@ -13,9 +13,9 @@ html{scroll-behavior:smooth}
 :root{color-scheme:dark}
 body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f5f5f5;background:#090b0e url("../../Fondo.webp") center/cover fixed no-repeat;position:relative;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:0;pointer-events:none}
-.page{position:relative;z-index:1;width:min(1160px,100%);min-height:100vh;margin:0 auto;padding:280px 20px 60px}
+.page{position:relative;z-index:1;width:min(1260px,100%);min-height:100vh;margin:0 auto;padding:280px 20px 60px}
 .hidden{display:none!important}
-.card{margin:12px 0;padding:22px;background:rgba(21,23,28,.95);border:1px solid #2c3038;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.card{margin:12px 0;padding:20px;background:rgba(21,23,28,.95);border:1px solid #2c3038;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.25)}
 .session-gate{position:fixed;inset:0;z-index:1800;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}
 .session-gate[hidden]{display:none!important}
 .session-gate-card{width:min(390px,100%);padding:22px;border:1px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(19,22,28,.97);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -24,37 +24,111 @@ body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.68);z-inde
 .auth-card{width:min(470px,100%);margin:12px auto}
 .auth-card h1{margin:0 0 8px;font-size:22px}
 .auth-card p{margin:0 0 16px;color:#aeb5be;font-size:13px;line-height:1.55}
-label{display:block;margin:12px 0 5px;color:#aeb5be;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
-input{width:100%;height:44px;margin:0;padding:0 13px;border:1px solid #2c3038;border-radius:11px;background:#101217;color:#f5f5f5;font:inherit;font-size:15px;outline:none}
-input:focus{border-color:#b8ff39}
+label{display:block;margin:11px 0 5px;color:#aeb5be;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+input,select,textarea{width:100%;min-width:0;height:40px;margin:0;padding:0 12px;border:1px solid #2c3038;border-radius:10px;background:#101217;color:#f5f5f5;font:inherit;font-size:14px;outline:none}
+textarea{height:auto;min-height:76px;padding:10px 12px;resize:vertical;line-height:1.45}
+input:focus,select:focus,textarea:focus{border-color:#b8ff39}
+input[type=checkbox]{width:16px;height:16px;min-width:16px;accent-color:#b8ff39}
 button{font:inherit}
-.primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin-top:16px;padding:0 16px;border:0;border-radius:10px;background:#b8ff39;color:#111;font-size:13px;font-weight:800;cursor:pointer}
-.primary:disabled{opacity:.5;cursor:default}
+button:disabled{opacity:.5;cursor:default}
+.primary,.secondary,.danger{display:inline-flex;align-items:center;justify-content:center;min-height:37px;padding:0 14px;border-radius:10px;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer}
+.primary{border:0;background:#b8ff39;color:#111}
+.secondary{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#f5f5f5}
+.danger{border:1px solid rgba(255,93,93,.55);background:rgba(255,93,93,.08);color:#ff9d9d}
 #loginStatus{min-height:18px;margin-top:10px;color:#ffb7b7;font-size:12px;line-height:1.45}
-#adminArea{display:block}
-.hero-card{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:25px 26px}
-.eyebrow{margin-bottom:9px;color:#b8ff39;font-size:10px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
-.hero-card h1{margin:0;color:#f5f5f5;font-size:clamp(25px,4vw,34px);font-weight:800;letter-spacing:.2px}
-.hero-card p{margin:8px 0 0;color:#aeb5be;font-size:14px;line-height:1.55}
+.hero-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:23px 25px}
+.eyebrow{margin-bottom:8px;color:#b8ff39;font-size:10px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
+.hero-card h1{margin:0;color:#f5f5f5;font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:.2px}
+.hero-card p{margin:7px 0 0;color:#aeb5be;font-size:13px;line-height:1.5}
 .module-tag{flex:0 0 auto;padding:7px 11px;border:1px solid rgba(184,255,57,.28);border-radius:30px;background:rgba(184,255,57,.07);color:#c9f99b;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.empty-card{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 22px}
-.empty-icon{width:52px;height:52px;display:grid;place-items:center;margin-bottom:15px;border:1px solid rgba(184,255,57,.28);border-radius:16px;background:rgba(184,255,57,.06);color:#b8ff39}
-.empty-icon svg{width:25px;height:25px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.empty-card h2{margin:0;color:#f5f5f5;font-size:17px;font-weight:800}
-.empty-card p{max-width:540px;margin:8px 0 0;color:#8f96a3;font-size:13px;line-height:1.6}
+.notice{display:none;padding:11px 14px;border:1px solid rgba(255,255,255,.14);border-radius:11px;background:rgba(21,23,28,.96);font-size:12px;line-height:1.5;margin:12px 0}
+.notice.show{display:block}
+.notice.success{border-color:rgba(184,255,57,.32);color:#dfffad}
+.notice.error{border-color:rgba(255,93,93,.4);color:#ffb7b7}
+.metrics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.metric{min-width:0;padding:14px 15px;border:1px solid rgba(255,255,255,.1);border-radius:13px;background:rgba(255,255,255,.025)}
+.metric-label{color:#9ca3af;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.metric-value{margin-top:6px;color:#f5f5f5;font-size:clamp(18px,2vw,24px);font-weight:850;letter-spacing:-.4px;overflow-wrap:anywhere}
+.metric-sub{margin-top:4px;color:#818995;font-size:10px;line-height:1.4}
+.metric.highlight .metric-value{color:#b8ff39}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.section-heading h2{margin:0;font-size:17px;font-weight:800}
+.section-heading p{margin:4px 0 0;color:#8f96a3;font-size:11px;line-height:1.45}
+.section-heading-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tab-nav{display:flex;gap:7px;overflow-x:auto;padding:3px 0 9px;margin:10px 0 13px;scrollbar-width:thin}
+.tab-button{flex:0 0 auto;min-height:36px;padding:0 13px;border:1px solid rgba(255,255,255,.14);border-radius:20px;background:rgba(255,255,255,.035);color:#d4d8de;font-size:11px;font-weight:800;cursor:pointer}
+.tab-button.active{border-color:#b8ff39;background:rgba(184,255,57,.12);color:#c9f99b}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+.subtabs{display:flex;gap:7px;margin:0 0 13px}
+.subtab{min-height:32px;padding:0 12px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#101217;color:#cfd2d8;font-size:11px;font-weight:750;cursor:pointer}
+.subtab.active{border-color:rgba(184,255,57,.55);color:#c9f99b;background:rgba(184,255,57,.08)}
+.form-panel{margin:13px 0;padding:16px;border:1px solid rgba(184,255,57,.22);border-radius:13px;background:rgba(184,255,57,.025)}
+.form-panel h3{margin:0 0 9px;font-size:14px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.form-grid .wide{grid-column:1/-1}
+.form-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+.form-help{margin-top:7px;color:#858d99;font-size:10px;line-height:1.45}
+.check-row{display:flex;align-items:center;gap:8px;margin-top:12px;color:#cbd0d7;font-size:12px}
+.table-wrap{width:100%;overflow-x:auto;border:1px solid rgba(255,255,255,.08);border-radius:12px}
+table{width:100%;border-collapse:collapse;min-width:680px}
+th,td{padding:11px 12px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;vertical-align:middle;font-size:11px}
+th{color:#8f96a3;background:rgba(255,255,255,.025);font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+td{color:#e4e7eb}
+tr:last-child td{border-bottom:0}
+td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row-main{font-size:12px;font-weight:750;color:#f5f5f5}
+.row-sub{margin-top:3px;color:#8f96a3;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.status-pill{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid rgba(255,255,255,.14);border-radius:20px;color:#cdd2d8;font-size:9px;font-weight:800;white-space:nowrap}
+.status-pill.good{border-color:rgba(184,255,57,.26);color:#c9f99b;background:rgba(184,255,57,.05)}
+.status-pill.warn{border-color:rgba(255,188,91,.3);color:#f3cb85}
+.status-pill.bad{border-color:rgba(255,93,93,.35);color:#ffabab}
+.table-action{min-height:29px;padding:0 9px;border:1px solid rgba(255,255,255,.16);border-radius:8px;background:rgba(255,255,255,.04);color:#e3e6ea;font-size:10px;font-weight:800;cursor:pointer}
+.table-action:hover{border-color:#b8ff39;color:#c9f99b}
+.empty-state{padding:27px 15px;text-align:center;color:#8f96a3;font-size:12px;line-height:1.55}
+.empty-state strong{display:block;margin-bottom:5px;color:#d7dbe0;font-size:13px}
+.inline-note{margin:10px 0 0;color:#87909c;font-size:10px;line-height:1.5}
+.positive{color:#b8ff9b!important}
+.negative{color:#ffb0b0!important}
+.neutral{color:#d7dbe0!important}
+.amount-cell{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.split-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.subcard{padding:15px;border:1px solid rgba(255,255,255,.09);border-radius:13px;background:rgba(255,255,255,.018);min-width:0}
+.subcard h3{margin:0 0 8px;font-size:13px}
+.subcard p{margin:0;color:#8f96a3;font-size:10px;line-height:1.5}
+.status-line{min-height:17px;margin-top:8px;color:#8f96a3;font-size:11px;text-align:right}
+.file-input{height:auto!important;min-height:37px!important;padding:8px 10px!important;display:flex!important;align-items:center!important;border:1px dashed rgba(255,255,255,.2)!important;border-radius:9px!important;background:rgba(255,255,255,.025)!important;color:#d7dbe0!important;cursor:pointer!important;font-size:11px!important;text-transform:none!important;letter-spacing:0!important}
+.file-input input{height:auto!important;border:0!important;padding:0!important;background:transparent!important;font-size:11px!important}
+.modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.75);backdrop-filter:blur(5px)}
+.modal-backdrop[hidden]{display:none!important}
+.modal-card{width:min(480px,100%);max-height:90vh;overflow:auto;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:17px;background:#15171c;box-shadow:0 22px 65px rgba(0,0,0,.5)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.modal-head h3{margin:0;font-size:16px}
+.modal-close{width:30px;height:30px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:transparent;color:#fff;font-size:17px;cursor:pointer}
+@media(max-width:900px){
+  .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:640px){
-  .page{padding:280px 13px 36px}
-  .card{padding:19px 16px}
-  .hero-card{align-items:flex-start;flex-direction:column;gap:14px}
+  .page{padding:280px 12px 36px}
+  .card{padding:17px 14px}
+  .hero-card{align-items:flex-start;flex-direction:column;gap:12px}
   .module-tag{align-self:flex-start}
-  .empty-card{min-height:230px;padding:28px 17px}
+  .metrics-grid{gap:7px}
+  .metric{padding:11px}
+  .metric-value{font-size:19px}
+  .section-heading{align-items:flex-start;flex-direction:column}
+  .section-heading-actions{width:100%;justify-content:flex-start}
+  .form-grid,.split-grid{grid-template-columns:1fr}
+  .form-grid .wide{grid-column:auto}
+  .form-actions{justify-content:stretch}
+  .form-actions button{flex:1 1 auto}
 }
 </style>
 </head>
 <body>
 <div class="page">
   <div id="adminHeaderMount" data-section="finances"></div>
-  <script src="../admin/header.js?v=20261203-1"></script>
+  <script src="../admin/header.js?v=20261203-2"></script>
 
   <div id="sessionGate" class="session-gate" role="status" aria-live="polite">
     <div class="session-gate-card">
@@ -81,152 +155,788 @@ button{font:inherit}
       <div>
         <div class="eyebrow">Administración · AvoHouse</div>
         <h1>Finanzas</h1>
-        <p>Espacio de control financiero de AvoHouse.</p>
+        <p>Control independiente de dinero, obligaciones y soportes financieros.</p>
       </div>
-      <span class="module-tag">Nuevo apartado</span>
+      <span class="module-tag">Control manual</span>
     </section>
 
-    <section class="card empty-card">
-      <div class="empty-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="M4 19.5h16"></path>
-          <path d="M6.5 16V11"></path>
-          <path d="M12 16V6.5"></path>
-          <path d="M17.5 16V9"></path>
-          <path d="m5.5 8 5-4 5 2 3-3"></path>
-        </svg>
+    <div id="financeNotice" class="notice" role="status" aria-live="polite"></div>
+
+    <section class="card">
+      <div class="section-heading">
+        <div>
+          <h2>Resumen financiero</h2>
+          <p>Los saldos se calculan desde los registros confirmados. Las cuentas nuevas parten de cero.</p>
+        </div>
+        <div class="section-heading-actions">
+          <button class="secondary" type="button" data-action="refresh">Actualizar</button>
+          <button class="primary" type="button" data-action="new-transaction">+ Movimiento</button>
+        </div>
       </div>
-      <h2>Área creada</h2>
-      <p>La categoría Finanzas está habilitada. Las herramientas y los registros de control financiero se incorporarán en este espacio.</p>
+      <div class="metrics-grid">
+        <div class="metric highlight"><div class="metric-label">Disponible en cuentas</div><div class="metric-value" id="metricAvailable">$0</div><div class="metric-sub">Efectivo, bancos y otros activos</div></div>
+        <div class="metric"><div class="metric-label">Por pagar</div><div class="metric-value" id="metricPayables">$0</div><div class="metric-sub">Obligaciones abiertas</div></div>
+        <div class="metric"><div class="metric-label">Por cobrar</div><div class="metric-value" id="metricReceivables">$0</div><div class="metric-sub">Valores pendientes de recibir</div></div>
+        <div class="metric"><div class="metric-label">Deuda financiera</div><div class="metric-value" id="metricDebt">$0</div><div class="metric-sub">Tarjetas, préstamos y pasivos</div></div>
+      </div>
+      <div class="metrics-grid" style="margin-top:9px">
+        <div class="metric"><div class="metric-label">Ingresos del mes</div><div class="metric-value" id="metricIncome">$0</div><div class="metric-sub">Ingresos y cuentas por cobrar registradas</div></div>
+        <div class="metric"><div class="metric-label">Gastos del mes</div><div class="metric-value" id="metricExpenses">$0</div><div class="metric-sub">Gastos directos y facturas por pagar</div></div>
+        <div class="metric"><div class="metric-label">Movimientos</div><div class="metric-value" id="metricMovements">0</div><div class="metric-sub">Ingresos, gastos, pagos y cobros</div></div>
+        <div class="metric"><div class="metric-label">Posición neta</div><div class="metric-value" id="metricNet">$0</div><div class="metric-sub">Activos + cobros − deudas − pagos</div></div>
+      </div>
+    </section>
+
+    <nav class="tab-nav" aria-label="Secciones de Finanzas">
+      <button class="tab-button active" data-tab="dashboard">Resumen</button>
+      <button class="tab-button" data-tab="transactions">Movimientos</button>
+      <button class="tab-button" data-tab="accounts">Cuentas</button>
+      <button class="tab-button" data-tab="obligations">Pendientes</button>
+      <button class="tab-button" data-tab="reconciliation">Conciliación</button>
+      <button class="tab-button" data-tab="categories">Categorías</button>
+      <button class="tab-button" data-tab="parties">Terceros</button>
+      <button class="tab-button" data-tab="budgets">Presupuestos</button>
+      <button class="tab-button" data-tab="recurring">Programados</button>
+      <button class="tab-button" data-tab="documents">Documentos</button>
+      <button class="tab-button" data-tab="audit">Auditoría</button>
+    </nav>
+
+    <section class="tab-panel active" data-panel="dashboard">
+      <div class="card">
+        <div class="section-heading"><div><h2>Estado de las cuentas</h2><p>Sin saldos de apertura ni movimientos importados.</p></div><button class="secondary" type="button" data-tab-link="accounts">Administrar cuentas</button></div>
+        <div id="dashboardAccounts" class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>
+      </div>
+      <div class="card">
+        <div class="section-heading"><div><h2>Actividad reciente</h2><p>Últimos registros confirmados.</p></div><button class="secondary" type="button" data-tab-link="transactions">Ver movimientos</button></div>
+        <div id="dashboardRecent" class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>
+      </div>
+      <div class="card">
+        <div class="section-heading"><div><h2>Obligaciones próximas</h2><p>Compromisos pendientes de pago o cobro.</p></div><button class="secondary" type="button" data-tab-link="obligations">Ver pendientes</button></div>
+        <div id="dashboardObligations" class="empty-state"><strong>No hay obligaciones registradas</strong>Las cuentas pendientes se incorporarán cuando se analice cada soporte o se informe un movimiento.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="transactions">
+      <div class="card">
+        <div class="section-heading">
+          <div><h2>Movimientos</h2><p>Ingresos, gastos, pagos de obligaciones y recaudos. Las transferencias se registran aparte.</p></div>
+          <div class="section-heading-actions"><button class="primary" type="button" data-action="new-transaction">+ Nuevo movimiento</button><button class="secondary" type="button" data-action="new-transfer">Transferir</button></div>
+        </div>
+        <div id="transactionForm" class="form-panel hidden">
+          <h3>Registrar movimiento</h3>
+          <form id="financeTransactionForm">
+            <div class="form-grid">
+              <div><label for="txType">Tipo</label><select id="txType" required><option value="expense">Gasto</option><option value="income">Ingreso</option></select></div>
+              <div><label for="txDate">Fecha</label><input id="txDate" type="date" required></div>
+              <div><label for="txAmount">Valor (COP)</label><input id="txAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0" required></div>
+              <div><label for="txAccount">Cuenta</label><select id="txAccount" required></select></div>
+              <div><label for="txCategory">Categoría</label><select id="txCategory" required></select></div>
+              <div><label for="txParty">Tercero</label><select id="txParty"></select></div>
+              <div><label for="txPayment">Medio de pago</label><select id="txPayment"><option value="">No especificado</option><option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="debit_card">Tarjeta débito</option><option value="credit_card">Tarjeta crédito</option><option value="digital_wallet">Billetera digital</option><option value="other">Otro</option></select></div>
+              <div><label for="txSource">Origen del registro</label><select id="txSource"><option value="manual">Registro manual</option><option value="informal">Comercio informal / sin factura</option><option value="email_invoice">Factura analizada tras aviso</option><option value="bank_statement">Extracto o comprobante bancario</option><option value="adjustment">Ajuste justificado</option></select></div>
+              <div class="wide"><label for="txDescription">Concepto</label><input id="txDescription" maxlength="240" placeholder="Descripción del movimiento" required></div>
+              <div><label for="txReference">Referencia / número de documento</label><input id="txReference" maxlength="100" placeholder="Opcional"></div>
+              <div class="wide"><label for="txNotes">Observaciones</label><textarea id="txNotes" maxlength="1500" placeholder="Detalle adicional o motivo del registro"></textarea></div>
+            </div>
+            <label class="check-row"><input id="txHasInvoice" type="checkbox"> Tiene factura o soporte documental</label>
+            <div class="form-help">Los movimientos informales o sin factura se registran con el origen correspondiente y una observación que permita identificarlos. Esta área no consulta el correo automáticamente.</div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="transactionForm">Cancelar</button><button class="primary" id="txSaveBtn" type="submit">Guardar movimiento</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo / origen</th><th>Cuenta</th><th>Categoría</th><th class="numeric">Valor</th><th>Estado</th><th></th></tr></thead><tbody id="transactionsTable"></tbody></table></div>
+        <div id="transactionsEmpty" class="empty-state"><strong>No hay movimientos registrados</strong>Los ingresos y gastos aparecerán aquí cuando los incorporemos.</div>
+      </div>
+      <div class="card">
+        <div class="section-heading"><div><h2>Transferencias entre cuentas</h2><p>Un traslado no se considera un ingreso ni un gasto.</p></div><button class="secondary" type="button" data-action="new-transfer">+ Nueva transferencia</button></div>
+        <div id="transferForm" class="form-panel hidden">
+          <h3>Transferir entre cuentas</h3>
+          <form id="financeTransferForm">
+            <div class="form-grid">
+              <div><label for="transferDate">Fecha</label><input id="transferDate" type="date" required></div>
+              <div><label for="transferAmount">Valor (COP)</label><input id="transferAmount" type="number" min="0.01" step="0.01" placeholder="0" required></div>
+              <div><label for="transferFrom">Cuenta de origen</label><select id="transferFrom" required></select></div>
+              <div><label for="transferTo">Cuenta de destino</label><select id="transferTo" required></select></div>
+              <div class="wide"><label for="transferDescription">Concepto</label><input id="transferDescription" maxlength="240" value="Transferencia entre cuentas" required></div>
+              <div class="wide"><label for="transferNotes">Observaciones</label><textarea id="transferNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="transferForm">Cancelar</button><button class="primary" id="transferSaveBtn" type="submit">Guardar transferencia</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Origen</th><th>Destino</th><th>Concepto</th><th class="numeric">Valor</th><th>Estado</th><th></th></tr></thead><tbody id="transfersTable"></tbody></table></div>
+        <div id="transfersEmpty" class="empty-state"><strong>No hay transferencias registradas</strong></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="accounts">
+      <div class="card">
+        <div class="section-heading"><div><h2>Cuentas financieras</h2><p>Define dónde se encuentra el dinero o qué obligaciones financieras existen. El saldo inicial predeterminado es $0.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="accountForm">+ Agregar cuenta</button></div>
+        <div id="accountForm" class="form-panel hidden">
+          <h3>Nueva cuenta</h3>
+          <form id="financeAccountForm">
+            <div class="form-grid">
+              <div><label for="accountName">Nombre de la cuenta</label><input id="accountName" maxlength="100" placeholder="Ej. Caja principal" required></div>
+              <div><label for="accountType">Tipo de cuenta</label><select id="accountType" required><option value="cash">Efectivo / caja</option><option value="bank">Cuenta bancaria</option><option value="savings">Ahorros</option><option value="digital_wallet">Billetera digital</option><option value="credit_card">Tarjeta de crédito</option><option value="loan">Préstamo / crédito</option><option value="other_asset">Otro activo</option><option value="other_liability">Otro pasivo</option></select></div>
+              <div><label for="accountInstitution">Entidad / institución</label><input id="accountInstitution" maxlength="120" placeholder="Opcional"></div>
+              <div><label for="accountOpening">Saldo inicial (COP)</label><input id="accountOpening" type="number" min="0" step="0.01" value="0" required></div>
+              <div><label for="accountOpeningDate">Fecha del saldo inicial</label><input id="accountOpeningDate" type="date"></div>
+              <div><label for="accountCreditLimit">Cupo de crédito (si aplica)</label><input id="accountCreditLimit" type="number" min="0" step="0.01" value="0"></div>
+              <div><label for="accountCloseDay">Día de corte tarjeta</label><input id="accountCloseDay" type="number" min="1" max="31" placeholder="Opcional"></div>
+              <div><label for="accountDueDay">Día de pago tarjeta</label><input id="accountDueDay" type="number" min="1" max="31" placeholder="Opcional"></div>
+              <div><label for="accountReference">Referencia / últimos 4 dígitos</label><input id="accountReference" maxlength="40" placeholder="Nunca ingreses el número completo"></div>
+              <div class="wide"><label for="accountNotes">Observaciones</label><textarea id="accountNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="accountForm">Cancelar</button><button class="primary" id="accountSaveBtn" type="submit">Guardar cuenta</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th>Entidad</th><th class="numeric">Saldo actual</th><th>Estado</th><th></th></tr></thead><tbody id="accountsTable"></tbody></table></div>
+        <div id="accountsEmpty" class="empty-state"><strong>No hay cuentas creadas</strong>Las cuentas y sus saldos iniciales se definirán cuando establezcamos el punto de partida financiero.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="obligations">
+      <div class="card">
+        <div class="section-heading"><div><h2>Cuentas pendientes</h2><p>Obligaciones por pagar y valores por cobrar, con su saldo pendiente calculado por pagos y recaudos.</p></div></div>
+        <div class="subtabs">
+          <button class="subtab active" data-obligation-tab="payables">Por pagar</button>
+          <button class="subtab" data-obligation-tab="receivables">Por cobrar</button>
+        </div>
+        <div id="payablesContent">
+          <div class="section-heading"><div><h2>Por pagar</h2><p>Facturas, compromisos y obligaciones pendientes.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="payableForm">+ Nueva obligación</button></div>
+          <div id="payableForm" class="form-panel hidden">
+            <h3>Registrar cuenta por pagar</h3>
+            <form id="financePayableForm">
+              <div class="form-grid">
+                <div><label for="payableParty">Proveedor / acreedor</label><select id="payableParty"></select></div>
+                <div><label for="payablePartyName">Nombre del acreedor</label><input id="payablePartyName" maxlength="160" placeholder="Nombre del proveedor" required></div>
+                <div><label for="payableAmount">Valor total (COP)</label><input id="payableAmount" type="number" min="0.01" step="0.01" required></div>
+                <div><label for="payableCategory">Categoría de gasto</label><select id="payableCategory" required></select></div>
+                <div><label for="payableIssueDate">Fecha de factura / compromiso</label><input id="payableIssueDate" type="date" required></div>
+                <div><label for="payableDueDate">Fecha de vencimiento</label><input id="payableDueDate" type="date"></div>
+                <div><label for="payableInvoice">Número de factura / referencia</label><input id="payableInvoice" maxlength="100"></div>
+                <div><label for="payableSource">Origen</label><select id="payableSource"><option value="email_invoice">Factura recibida por correo</option><option value="manual">Registro manual</option><option value="informal">Comercio informal / sin factura</option><option value="opening_balance">Saldo inicial pendiente</option></select></div>
+                <div class="wide"><label for="payableDescription">Concepto</label><input id="payableDescription" maxlength="240" required></div>
+                <div class="wide"><label for="payableNotes">Observaciones</label><textarea id="payableNotes" maxlength="1500"></textarea></div>
+              </div>
+              <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="payableForm">Cancelar</button><button class="primary" id="payableSaveBtn" type="submit">Guardar obligación</button></div>
+            </form>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Acreedor</th><th>Concepto / factura</th><th>Vencimiento</th><th class="numeric">Valor</th><th class="numeric">Pagado</th><th class="numeric">Pendiente</th><th>Estado</th><th></th></tr></thead><tbody id="payablesTable"></tbody></table></div>
+          <div id="payablesEmpty" class="empty-state"><strong>No hay cuentas por pagar</strong>Las obligaciones se registrarán después de analizar cada soporte o recibir tu indicación.</div>
+        </div>
+        <div id="receivablesContent" class="hidden">
+          <div class="section-heading"><div><h2>Por cobrar</h2><p>Valores que otras personas o entidades deben a AvoHouse.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="receivableForm">+ Nueva cuenta</button></div>
+          <div id="receivableForm" class="form-panel hidden">
+            <h3>Registrar cuenta por cobrar</h3>
+            <form id="financeReceivableForm">
+              <div class="form-grid">
+                <div><label for="receivableParty">Cliente / deudor</label><select id="receivableParty"></select></div>
+                <div><label for="receivablePartyName">Nombre del deudor</label><input id="receivablePartyName" maxlength="160" placeholder="Nombre del cliente" required></div>
+                <div><label for="receivableAmount">Valor total (COP)</label><input id="receivableAmount" type="number" min="0.01" step="0.01" required></div>
+                <div><label for="receivableCategory">Categoría de ingreso</label><select id="receivableCategory" required></select></div>
+                <div><label for="receivableIssueDate">Fecha de origen</label><input id="receivableIssueDate" type="date" required></div>
+                <div><label for="receivableDueDate">Fecha de vencimiento</label><input id="receivableDueDate" type="date"></div>
+                <div><label for="receivableReference">Referencia</label><input id="receivableReference" maxlength="100"></div>
+                <div><label for="receivableSource">Origen</label><select id="receivableSource"><option value="manual">Registro manual</option><option value="email_invoice">Documento recibido por correo</option><option value="informal">Acuerdo sin factura</option><option value="opening_balance">Saldo inicial pendiente</option></select></div>
+                <div class="wide"><label for="receivableDescription">Concepto</label><input id="receivableDescription" maxlength="240" required></div>
+                <div class="wide"><label for="receivableNotes">Observaciones</label><textarea id="receivableNotes" maxlength="1500"></textarea></div>
+              </div>
+              <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="receivableForm">Cancelar</button><button class="primary" id="receivableSaveBtn" type="submit">Guardar cuenta por cobrar</button></div>
+            </form>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Deudor</th><th>Concepto / referencia</th><th>Vencimiento</th><th class="numeric">Valor</th><th class="numeric">Recibido</th><th class="numeric">Pendiente</th><th>Estado</th><th></th></tr></thead><tbody id="receivablesTable"></tbody></table></div>
+          <div id="receivablesEmpty" class="empty-state"><strong>No hay cuentas por cobrar</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="reconciliation">
+      <div class="card">
+        <div class="section-heading"><div><h2>Conciliación</h2><p>Compara el saldo calculado en AHP con el saldo del extracto o arqueo real.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="reconciliationForm">+ Nueva conciliación</button></div>
+        <div id="reconciliationForm" class="form-panel hidden">
+          <h3>Registrar conciliación</h3>
+          <form id="financeReconciliationForm">
+            <div class="form-grid">
+              <div><label for="reconciliationAccount">Cuenta</label><select id="reconciliationAccount" required></select></div>
+              <div><label for="reconciliationDate">Fecha de corte</label><input id="reconciliationDate" type="date" required></div>
+              <div><label for="reconciliationBook">Saldo según AHP</label><input id="reconciliationBook" type="number" step="0.01" readonly value="0"></div>
+              <div><label for="reconciliationStatement">Saldo real / extracto</label><input id="reconciliationStatement" type="number" step="0.01" required value="0"></div>
+              <div class="wide"><label for="reconciliationNotes">Observaciones</label><textarea id="reconciliationNotes" maxlength="1500"></textarea></div>
+            </div>
+            <div class="form-help">El saldo de AHP se toma de la cuenta seleccionada al momento de guardar. Las diferencias no se ajustan automáticamente: deben analizarse y justificarse.</div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="reconciliationForm">Cancelar</button><button class="primary" id="reconciliationSaveBtn" type="submit">Guardar conciliación</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Fecha de corte</th><th class="numeric">Saldo AHP</th><th class="numeric">Saldo real</th><th class="numeric">Diferencia</th><th>Estado</th><th></th></tr></thead><tbody id="reconciliationsTable"></tbody></table></div>
+        <div id="reconciliationsEmpty" class="empty-state"><strong>No hay conciliaciones registradas</strong>El arqueo final de cuentas se hará después de definir los saldos iniciales.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="categories">
+      <div class="card">
+        <div class="section-heading"><div><h2>Categorías</h2><p>Clasifica ingresos y gastos. Puedes crear categorías y subcategorías.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="categoryForm">+ Nueva categoría</button></div>
+        <div id="categoryForm" class="form-panel hidden">
+          <h3>Crear categoría</h3>
+          <form id="financeCategoryForm">
+            <div class="form-grid">
+              <div><label for="categoryName">Nombre</label><input id="categoryName" maxlength="100" required></div>
+              <div><label for="categoryDirection">Naturaleza</label><select id="categoryDirection"><option value="expense">Gasto</option><option value="income">Ingreso</option></select></div>
+              <div><label for="categoryParent">Categoría principal (opcional)</label><select id="categoryParent"></select></div>
+              <div><label for="categoryColor">Color (opcional)</label><input id="categoryColor" type="color" value="#b8ff39" style="padding:3px 7px"></div>
+              <div class="wide"><label for="categoryNotes">Descripción</label><textarea id="categoryNotes" maxlength="500"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="categoryForm">Cancelar</button><button class="primary" id="categorySaveBtn" type="submit">Guardar categoría</button></div>
+          </form>
+        </div>
+        <div class="subtabs"><button class="subtab active" data-category-filter="all">Todas</button><button class="subtab" data-category-filter="income">Ingresos</button><button class="subtab" data-category-filter="expense">Gastos</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Categoría</th><th>Naturaleza</th><th>Principal</th><th>Estado</th><th></th></tr></thead><tbody id="categoriesTable"></tbody></table></div>
+        <div id="categoriesEmpty" class="empty-state"><strong>No hay categorías configuradas</strong>Podemos construir el catálogo de acuerdo con la operación real de AvoHouse.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="parties">
+      <div class="card">
+        <div class="section-heading"><div><h2>Terceros</h2><p>Directorio de proveedores, clientes, empleados, prestadores de servicios y otros contactos financieros.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="partyForm">+ Agregar tercero</button></div>
+        <div id="partyForm" class="form-panel hidden">
+          <h3>Nuevo tercero</h3>
+          <form id="financePartyForm">
+            <div class="form-grid">
+              <div><label for="partyName">Nombre / razón social</label><input id="partyName" maxlength="160" required></div>
+              <div><label for="partyType">Tipo</label><select id="partyType"><option value="supplier">Proveedor</option><option value="customer">Cliente</option><option value="employee">Empleado</option><option value="service_provider">Prestador de servicios</option><option value="lender">Prestamista / entidad financiera</option><option value="other">Otro</option></select></div>
+              <div><label for="partyDocumentType">Tipo de documento</label><input id="partyDocumentType" maxlength="40"></div>
+              <div><label for="partyDocument">Documento / NIT</label><input id="partyDocument" maxlength="40"></div>
+              <div><label for="partyPhone">Teléfono</label><input id="partyPhone" maxlength="40"></div>
+              <div><label for="partyEmail">Correo</label><input id="partyEmail" type="email" maxlength="160"></div>
+              <div class="wide"><label for="partyAddress">Dirección</label><input id="partyAddress" maxlength="240"></div>
+              <div class="wide"><label for="partyNotes">Observaciones</label><textarea id="partyNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="partyForm">Cancelar</button><button class="primary" id="partySaveBtn" type="submit">Guardar tercero</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Tipo</th><th>Documento</th><th>Contacto</th><th>Estado</th><th></th></tr></thead><tbody id="partiesTable"></tbody></table></div>
+        <div id="partiesEmpty" class="empty-state"><strong>No hay terceros registrados</strong>Se incorporarán cuando aparezcan en un movimiento o soporte financiero.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="budgets">
+      <div class="card">
+        <div class="section-heading"><div><h2>Presupuestos</h2><p>Define límites y metas por período o categoría. No se activa ningún presupuesto por defecto.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="budgetForm">+ Crear presupuesto</button></div>
+        <div id="budgetForm" class="form-panel hidden">
+          <h3>Nuevo presupuesto</h3>
+          <form id="financeBudgetForm">
+            <div class="form-grid">
+              <div><label for="budgetName">Nombre</label><input id="budgetName" maxlength="120" required></div>
+              <div><label for="budgetPeriod">Período</label><select id="budgetPeriod"><option value="monthly">Mensual</option><option value="quarterly">Trimestral</option><option value="annual">Anual</option><option value="custom">Personalizado</option></select></div>
+              <div><label for="budgetStart">Desde</label><input id="budgetStart" type="date" required></div>
+              <div><label for="budgetEnd">Hasta</label><input id="budgetEnd" type="date" required></div>
+              <div><label for="budgetAmount">Valor total (COP)</label><input id="budgetAmount" type="number" min="0" step="0.01" value="0" required></div>
+              <div><label for="budgetCategory">Categoría para detalle (opcional)</label><select id="budgetCategory"></select></div>
+              <div><label for="budgetCategoryAmount">Valor de esa categoría</label><input id="budgetCategoryAmount" type="number" min="0" step="0.01" value="0"></div>
+              <div class="wide"><label for="budgetNotes">Observaciones</label><textarea id="budgetNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="budgetForm">Cancelar</button><button class="primary" id="budgetSaveBtn" type="submit">Guardar presupuesto</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Presupuesto</th><th>Período</th><th>Fechas</th><th class="numeric">Planeado</th><th>Estado</th><th></th></tr></thead><tbody id="budgetsTable"></tbody></table></div>
+        <div id="budgetsEmpty" class="empty-state"><strong>No hay presupuestos creados</strong></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="recurring">
+      <div class="card">
+        <div class="section-heading"><div><h2>Movimientos programados</h2><p>Plantillas para pagos o cobros recurrentes. Se guardan como referencia; no generan movimientos ni correos automáticamente.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="recurringForm">+ Nueva plantilla</button></div>
+        <div id="recurringForm" class="form-panel hidden">
+          <h3>Movimiento recurrente</h3>
+          <form id="financeRecurringForm">
+            <div class="form-grid">
+              <div><label for="recurringTitle">Concepto</label><input id="recurringTitle" maxlength="160" required></div>
+              <div><label for="recurringType">Tipo</label><select id="recurringType"><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="transfer">Transferencia</option></select></div>
+              <div><label for="recurringAmount">Valor estimado (COP)</label><input id="recurringAmount" type="number" min="0" step="0.01" value="0" required></div>
+              <div><label for="recurringFrequency">Frecuencia</label><select id="recurringFrequency"><option value="weekly">Semanal</option><option value="monthly" selected>Mensual</option><option value="quarterly">Trimestral</option><option value="annual">Anual</option></select></div>
+              <div><label for="recurringStart">Fecha de inicio</label><input id="recurringStart" type="date" required></div>
+              <div><label for="recurringNext">Próxima fecha prevista</label><input id="recurringNext" type="date"></div>
+              <div><label for="recurringAccount">Cuenta asociada</label><select id="recurringAccount"></select></div>
+              <div><label for="recurringCategory">Categoría</label><select id="recurringCategory"></select></div>
+              <div class="wide"><label for="recurringNotes">Observaciones</label><textarea id="recurringNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="recurringForm">Cancelar</button><button class="primary" id="recurringSaveBtn" type="submit">Guardar plantilla</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Tipo</th><th>Frecuencia</th><th>Próxima fecha</th><th class="numeric">Valor estimado</th><th>Estado</th><th></th></tr></thead><tbody id="recurringTable"></tbody></table></div>
+        <div id="recurringEmpty" class="empty-state"><strong>No hay movimientos programados</strong>Las plantillas no se ejecutarán solas; cualquier registro se confirma cuando lo indiques.</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="documents">
+      <div class="card">
+        <div class="section-heading"><div><h2>Documentos y soportes</h2><p>Archivo privado de facturas, recibos, comprobantes y extractos asociados al control financiero.</p></div></div>
+        <div class="form-panel">
+          <h3>Guardar soporte documental</h3>
+          <form id="financeDocumentForm">
+            <div class="form-grid">
+              <div><label for="documentType">Tipo de soporte</label><select id="documentType"><option value="other">General</option><option value="transaction">Movimiento</option><option value="payable">Cuenta por pagar</option><option value="receivable">Cuenta por cobrar</option><option value="reconciliation">Conciliación</option></select></div>
+              <div><label for="documentDate">Fecha del documento</label><input id="documentDate" type="date"></div>
+              <div class="wide"><label for="documentRecord">ID del registro relacionado (opcional)</label><input id="documentRecord" placeholder="Se puede asociar posteriormente"></div>
+              <div class="wide"><label for="documentFile">Archivo</label><input id="documentFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,.xlsx,.txt" required></div>
+              <div class="wide"><label for="documentNotes">Observaciones</label><textarea id="documentNotes" maxlength="1000"></textarea></div>
+            </div>
+            <div class="form-help">Los archivos se almacenan en un bucket privado y solo son visibles para cuentas autorizadas de administración. Tamaño máximo: 15 MB.</div>
+            <div class="form-actions"><button class="primary" id="documentSaveBtn" type="submit">Guardar documento</button></div>
+          </form>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Archivo</th><th>Tipo</th><th>Fecha documento</th><th>Fecha de carga</th><th>Tamaño</th><th></th></tr></thead><tbody id="documentsTable"></tbody></table></div>
+        <div id="documentsEmpty" class="empty-state"><strong>No hay documentos cargados</strong></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="audit">
+      <div class="card">
+        <div class="section-heading"><div><h2>Auditoría</h2><p>Historial de creación y modificación de registros financieros.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Sección</th><th>Acción</th><th>Registro</th><th>Usuario</th></tr></thead><tbody id="auditTable"></tbody></table></div>
+        <div id="auditEmpty" class="empty-state"><strong>Aún no hay actividad</strong>Los cambios quedarán registrados automáticamente cuando empecemos a operar.</div>
+      </div>
     </section>
   </main>
 </div>
 
+<div id="settlementModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><h3 id="settlementTitle">Registrar pago</h3><button class="modal-close" type="button" data-action="close-settlement" aria-label="Cerrar">×</button></div>
+    <form id="settlementForm">
+      <input id="settlementType" type="hidden">
+      <input id="settlementId" type="hidden">
+      <div><label for="settlementDate">Fecha</label><input id="settlementDate" type="date" required></div>
+      <div><label for="settlementAccount">Cuenta desde / hacia la que se registra</label><select id="settlementAccount" required></select></div>
+      <div><label for="settlementAmount">Valor (COP)</label><input id="settlementAmount" type="number" min="0.01" step="0.01" required></div>
+      <div><label for="settlementNotes">Observaciones</label><textarea id="settlementNotes" maxlength="800"></textarea></div>
+      <div class="form-actions"><button class="secondary" type="button" data-action="close-settlement">Cancelar</button><button class="primary" id="settlementSaveBtn" type="submit">Guardar</button></div>
+    </form>
+  </div>
+</div>
+
 <script>
 (function(){
-  'use strict';
+'use strict';
+const SUPABASE_URL='https://tjarildqqxtjmafpiyuz.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_Clp6KIiLE-gKHGu3Lp8E2A_DxYhFBdT';
+const BUCKET='finance-documents';
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage,storageKey:'sb-tjarildqqxtjmafpiyuz-auth-token'}
+});
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
+const state={accounts:[],categories:[],parties:[],transactions:[],transfers:[],payables:[],receivables:[],reconciliations:[],budgets:[],recurring:[],documents:[],audit:[],categoryFilter:'all',obligationTab:'payables'};
+let entering=false,noticeTimer=null;
 
-  const SUPABASE_URL = 'https://tjarildqqxtjmafpiyuz.supabase.co';
-  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Clp6KIiLE-gKHGu3Lp8E2A_DxYhFBdT';
-  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage,
-      storageKey: 'sb-tjarildqqxtjmafpiyuz-auth-token'
-    }
-  });
+const accountTypes={
+ cash:'Efectivo / caja',bank:'Cuenta bancaria',savings:'Ahorros',digital_wallet:'Billetera digital',
+ credit_card:'Tarjeta de crédito',loan:'Préstamo / crédito',other_asset:'Otro activo',other_liability:'Otro pasivo'
+};
+const partyTypes={supplier:'Proveedor',customer:'Cliente',employee:'Empleado',service_provider:'Prestador de servicios',lender:'Entidad financiera',other:'Otro'};
+const sourceLabels={manual:'Manual',informal:'Informal / sin factura',email_invoice:'Factura analizada',bank_statement:'Extracto / comprobante',opening_balance:'Saldo inicial',adjustment:'Ajuste justificado'};
+const movementLabels={income:'Ingreso',expense:'Gasto',payable_payment:'Pago de obligación',receivable_collection:'Recaudo',adjustment_income:'Ajuste de ingreso',adjustment_expense:'Ajuste de gasto'};
+const frequencyLabels={weekly:'Semanal',monthly:'Mensual',quarterly:'Trimestral',annual:'Anual'};
+const periodLabels={monthly:'Mensual',quarterly:'Trimestral',annual:'Anual',custom:'Personalizado'};
+const fmt=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0});
+const fmtExact=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:2,maximumFractionDigits:2});
+function money(v){return fmt.format(Number(v)||0)}
+function dateText(v){if(!v)return'—';const s=String(v).slice(0,10).split('-');return s.length===3?s[2]+'/'+s[1]+'/'+s[0]:String(v)}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showNotice(message,kind='success'){
+ const el=$('financeNotice');el.textContent=message;el.className='notice show '+kind;
+ clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el.classList.remove('show'),6500);
+}
+function setStatusButton(id,disabled){const b=$(id);if(b)b.disabled=disabled}
+function toggleForm(id,force){const el=$(id);if(!el)return;el.classList.toggle('hidden',force===undefined?!el.classList.contains('hidden'):!force)}
+function closeAllForms(){document.querySelectorAll('.form-panel').forEach(x=>x.classList.add('hidden'))}
+function accountName(id){return state.accounts.find(x=>x.id===id)?.name||'—'}
+function categoryName(id){return state.categories.find(x=>x.id===id)?.name||'—'}
+function partyName(id){return state.parties.find(x=>x.id===id)?.name||'—'}
+function isLiability(a){return ['credit_card','loan','other_liability'].includes(a.account_type)}
+function statusPill(text,kind=''){return '<span class="status-pill '+kind+'">'+escapeHtml(text)+'</span>'}
+function emptyRow(span,message){return '<tr><td colspan="'+span+'"><div class="empty-state">'+escapeHtml(message)+'</div></td></tr>'}
+function accountOptions(selected='',includeInactive=false){
+ const rows=state.accounts.filter(a=>includeInactive||a.is_active);
+ return '<option value="">Seleccionar cuenta…</option>'+rows.map(a=>'<option value="'+a.id+'" '+(a.id===selected?'selected':'')+'>'+escapeHtml(a.name)+' · '+escapeHtml(accountTypes[a.account_type]||a.account_type)+'</option>').join('');
+}
+function categoryOptions(direction='',selected=''){
+ const rows=state.categories.filter(c=>c.is_active&&(!direction||c.direction===direction));
+ return '<option value="">Seleccionar categoría…</option>'+rows.map(c=>'<option value="'+c.id+'" '+(c.id===selected?'selected':'')+'>'+escapeHtml(c.name)+(c.parent_id?' · '+escapeHtml(categoryName(c.parent_id)):'')+'</option>').join('');
+}
+function partyOptions(selected=''){
+ return '<option value="">Sin tercero asociado</option>'+state.parties.filter(p=>p.is_active).map(p=>'<option value="'+p.id+'" '+(p.id===selected?'selected':'')+'>'+escapeHtml(p.name)+'</option>').join('');
+}
+function updateSelect(id,html,keep=true){
+ const el=$(id);if(!el)return;const old=keep?el.value:'';el.innerHTML=html;if(old&&[...el.options].some(o=>o.value===old))el.value=old;
+}
+function fillSelects(){
+ updateSelect('txAccount',accountOptions());updateSelect('transferFrom',accountOptions());updateSelect('transferTo',accountOptions());
+ updateSelect('settlementAccount',accountOptions());updateSelect('reconciliationAccount',accountOptions());
+ updateSelect('txParty',partyOptions());updateSelect('payableParty',partyOptions());updateSelect('receivableParty',partyOptions());
+ updateSelect('txCategory',categoryOptions('expense'));updateSelect('payableCategory',categoryOptions('expense'));
+ updateSelect('receivableCategory',categoryOptions('income'));updateSelect('budgetCategory',categoryOptions('expense'));
+ updateSelect('recurringAccount',accountOptions());
+ updateSelect('recurringCategory',categoryOptions('expense'));
+ const dir=$('categoryDirection')?.value||'expense';
+ updateSelect('categoryParent','<option value="">Sin categoría principal</option>'+state.categories.filter(c=>c.is_active&&c.direction===dir).map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join(''));
+}
+function switchTab(tab){
+ document.querySelectorAll('.tab-button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.dataset.panel===tab));
+ window.ahAdminHeaderSyncContentOffset?.();
+}
+function renderDashboard(){
+ const assets=state.accounts.filter(a=>!isLiability(a)).reduce((s,a)=>s+Number(a.current_balance||0),0);
+ const debtAccounts=state.accounts.filter(isLiability).reduce((s,a)=>s+Math.max(0,Number(a.current_balance||0)),0);
+ const payables=state.payables.filter(p=>p.status!=='cancelled').reduce((s,p)=>s+Number(p.outstanding_amount||0),0);
+ const receivables=state.receivables.filter(p=>p.status!=='cancelled').reduce((s,p)=>s+Number(p.outstanding_amount||0),0);
+ const now=today(),month=now.slice(0,7);
+ const directIncome=state.transactions.filter(t=>t.status==='confirmed'&&['income','adjustment_income'].includes(t.transaction_type)&&String(t.transaction_date).startsWith(month)).reduce((s,t)=>s+Number(t.amount),0);
+ const directExpenses=state.transactions.filter(t=>t.status==='confirmed'&&['expense','adjustment_expense'].includes(t.transaction_type)&&String(t.transaction_date).startsWith(month)).reduce((s,t)=>s+Number(t.amount),0);
+ const monthReceivables=state.receivables.filter(r=>r.status!=='cancelled'&&String(r.issue_date).startsWith(month)).reduce((s,r)=>s+Number(r.amount),0);
+ const monthPayables=state.payables.filter(r=>r.status!=='cancelled'&&String(r.issue_date).startsWith(month)).reduce((s,r)=>s+Number(r.amount),0);
+ $('metricAvailable').textContent=money(assets);
+ $('metricPayables').textContent=money(payables);
+ $('metricReceivables').textContent=money(receivables);
+ $('metricDebt').textContent=money(debtAccounts);
+ $('metricIncome').textContent=money(directIncome+monthReceivables);
+ $('metricExpenses').textContent=money(directExpenses+monthPayables);
+ $('metricMovements').textContent=String(state.transactions.filter(t=>t.status==='confirmed').length+state.transfers.filter(t=>t.status==='confirmed').length);
+ $('metricNet').textContent=money(assets+receivables-payables-debtAccounts);
 
-  const $ = (id) => document.getElementById(id);
-  let entering = false;
+ const active=state.accounts.filter(a=>a.is_active);
+ $('dashboardAccounts').innerHTML=active.length?'<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="numeric">Saldo actual</th></tr></thead><tbody>'+active.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.institution||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td class="numeric amount-cell">'+money(a.current_balance)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>';
+ const recent=state.transactions.filter(t=>t.status==='confirmed').slice(0,6);
+ $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
+ const due=[...state.payables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por pagar',_name:x.party_name})),...state.receivables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por cobrar',_name:x.party_name}))].sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999'))).slice(0,5);
+ $('dashboardObligations').innerHTML=due.length?'<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Tercero</th><th>Vencimiento</th><th class="numeric">Pendiente</th></tr></thead><tbody>'+due.map(x=>'<tr><td>'+x._kind+'</td><td>'+escapeHtml(x._name)+'</td><td>'+dateText(x.due_date)+'</td><td class="numeric amount-cell">'+money(x.outstanding_amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay obligaciones registradas</strong>Las cuentas pendientes se incorporarán cuando se analice cada soporte o se informe un movimiento.</div>';
+}
+function renderAccounts(){
+ const rows=state.accounts;
+ $('accountsTable').innerHTML=rows.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.account_reference||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td>'+escapeHtml(a.institution||'—')+'</td><td class="numeric amount-cell '+(Number(a.current_balance)<0?'negative':'')+'">'+money(a.current_balance)+'</td><td>'+statusPill(a.is_active?'Activa':'Inactiva',a.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-account" data-id="'+a.id+'">'+(a.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay cuentas creadas.');
+ $('accountsEmpty').classList.toggle('hidden',rows.length>0);
+}
+function renderCategories(){
+ const rows=state.categories.filter(c=>state.categoryFilter==='all'||c.direction===state.categoryFilter);
+ $('categoriesTable').innerHTML=rows.map(c=>'<tr><td><div class="row-main">'+escapeHtml(c.name)+'</div></td><td>'+ (c.direction==='income'?'Ingreso':'Gasto')+'</td><td>'+escapeHtml(categoryName(c.parent_id))+'</td><td>'+statusPill(c.is_active?'Activa':'Inactiva',c.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-category" data-id="'+c.id+'">'+(c.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(5,'No hay categorías configuradas.');
+ $('categoriesEmpty').classList.toggle('hidden',rows.length>0);
+}
+function renderParties(){
+ $('partiesTable').innerHTML=state.parties.map(p=>'<tr><td><div class="row-main">'+escapeHtml(p.name)+'</div></td><td>'+escapeHtml(partyTypes[p.party_type]||p.party_type)+'</td><td>'+escapeHtml(p.document_number||'—')+'</td><td><div>'+escapeHtml(p.phone||'—')+'</div><div class="row-sub">'+escapeHtml(p.email||'')+'</div></td><td>'+statusPill(p.is_active?'Activo':'Inactivo',p.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-party" data-id="'+p.id+'">'+(p.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay terceros registrados.');
+ $('partiesEmpty').classList.toggle('hidden',state.parties.length>0);
+}
+function renderTransactions(){
+ const rows=state.transactions;
+ $('transactionsTable').innerHTML=rows.map(t=>{
+  const neg=['expense','payable_payment','adjustment_expense'].includes(t.transaction_type);
+  return '<tr><td>'+dateText(t.transaction_date)+'</td><td><div class="row-main">'+escapeHtml(t.description)+'</div><div class="row-sub">'+escapeHtml(t.reference_number||'')+'</div></td><td>'+escapeHtml(movementLabels[t.transaction_type]||t.transaction_type)+'<div class="row-sub">'+escapeHtml(sourceLabels[t.source]||t.source)+'</div></td><td>'+escapeHtml(accountName(t.account_id))+'</td><td>'+escapeHtml(categoryName(t.category_id))+'</td><td class="numeric amount-cell '+(neg?'negative':'positive')+'">'+(neg?'−':'+')+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmado':'Anulado',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transaction" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>';
+ }).join('')||emptyRow(8,'No hay movimientos registrados.');
+ $('transactionsEmpty').classList.toggle('hidden',rows.length>0);
+}
+function renderTransfers(){
+ $('transfersTable').innerHTML=state.transfers.map(t=>'<tr><td>'+dateText(t.transfer_date)+'</td><td>'+escapeHtml(accountName(t.from_account_id))+'</td><td>'+escapeHtml(accountName(t.to_account_id))+'</td><td>'+escapeHtml(t.description||'Transferencia')+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmada':'Anulada',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transfer" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>').join('')||emptyRow(7,'No hay transferencias registradas.');
+ $('transfersEmpty').classList.toggle('hidden',state.transfers.length>0);
+}
+function renderPayables(){
+ $('payablesTable').innerHTML=state.payables.map(p=>{
+  const status=p.payment_status||'open';const remaining=Number(p.outstanding_amount||0);
+  const statusText={open:'Abierta',partially_paid:'Parcial',paid:'Pagada',overdue:'Vencida',cancelled:'Cancelada'}[status]||status;
+  return '<tr><td><div class="row-main">'+escapeHtml(p.party_name)+'</div><div class="row-sub">'+escapeHtml(p.invoice_number||'')+'</div></td><td><div>'+escapeHtml(p.description)+'</div><div class="row-sub">'+escapeHtml(categoryName(p.category_id))+'</div></td><td>'+dateText(p.due_date)+'</td><td class="numeric amount-cell">'+money(p.amount)+'</td><td class="numeric">'+money(p.paid_amount)+'</td><td class="numeric amount-cell">'+money(remaining)+'</td><td>'+statusPill(statusText,status==='paid'?'good':status==='overdue'?'bad':status==='partially_paid'?'warn':'')+'</td><td>'+(remaining>0&&p.status==='open'?'<button class="table-action" data-action="settle-payable" data-id="'+p.id+'">Registrar pago</button>':'—')+'</td></tr>';
+ }).join('')||emptyRow(8,'No hay cuentas por pagar.');
+ $('payablesEmpty').classList.toggle('hidden',state.payables.length>0);
+}
+function renderReceivables(){
+ $('receivablesTable').innerHTML=state.receivables.map(r=>{
+  const status=r.collection_status||'open';const remaining=Number(r.outstanding_amount||0);
+  const statusText={open:'Abierta',partially_collected:'Parcial',collected:'Recibida',overdue:'Vencida',cancelled:'Cancelada'}[status]||status;
+  return '<tr><td><div class="row-main">'+escapeHtml(r.party_name)+'</div><div class="row-sub">'+escapeHtml(r.reference_number||'')+'</div></td><td><div>'+escapeHtml(r.description)+'</div><div class="row-sub">'+escapeHtml(categoryName(r.category_id))+'</div></td><td>'+dateText(r.due_date)+'</td><td class="numeric amount-cell">'+money(r.amount)+'</td><td class="numeric">'+money(r.collected_amount)+'</td><td class="numeric amount-cell">'+money(remaining)+'</td><td>'+statusPill(statusText,status==='collected'?'good':status==='overdue'?'bad':status==='partially_collected'?'warn':'')+'</td><td>'+(remaining>0&&r.status==='open'?'<button class="table-action" data-action="settle-receivable" data-id="'+r.id+'">Registrar recaudo</button>':'—')+'</td></tr>';
+ }).join('')||emptyRow(8,'No hay cuentas por cobrar.');
+ $('receivablesEmpty').classList.toggle('hidden',state.receivables.length>0);
+}
+function renderReconciliations(){
+ $('reconciliationsTable').innerHTML=state.reconciliations.map(r=>'<tr><td>'+escapeHtml(accountName(r.account_id))+'</td><td>'+dateText(r.period_end)+'</td><td class="numeric">'+money(r.book_balance)+'</td><td class="numeric">'+money(r.statement_balance)+'</td><td class="numeric amount-cell '+(Math.abs(Number(r.difference))<0.01?'positive':'negative')+'">'+money(r.difference)+'</td><td>'+statusPill(r.status==='reconciled'?'Conciliada':r.status==='needs_review'?'Revisar':'Borrador',r.status==='reconciled'?'good':r.status==='needs_review'?'warn':'')+'</td><td>'+(r.status==='draft'?'<button class="table-action" data-action="confirm-reconciliation" data-id="'+r.id+'">Confirmar</button>':'—')+'</td></tr>').join('')||emptyRow(7,'No hay conciliaciones registradas.');
+ $('reconciliationsEmpty').classList.toggle('hidden',state.reconciliations.length>0);
+}
+function renderBudgets(){
+ $('budgetsTable').innerHTML=state.budgets.map(b=>'<tr><td><div class="row-main">'+escapeHtml(b.name)+'</div></td><td>'+escapeHtml(periodLabels[b.period_type]||b.period_type)+'</td><td>'+dateText(b.start_date)+' – '+dateText(b.end_date)+'</td><td class="numeric amount-cell">'+money(b.amount)+'</td><td>'+statusPill(b.is_active?'Activo':'Inactivo',b.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-budget" data-id="'+b.id+'">'+(b.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay presupuestos creados.');
+ $('budgetsEmpty').classList.toggle('hidden',state.budgets.length>0);
+}
+function renderRecurring(){
+ $('recurringTable').innerHTML=state.recurring.map(r=>'<tr><td><div class="row-main">'+escapeHtml(r.title)+'</div></td><td>'+escapeHtml(r.transaction_type==='income'?'Ingreso':r.transaction_type==='expense'?'Gasto':'Transferencia')+'</td><td>'+escapeHtml(frequencyLabels[r.frequency]||r.frequency)+'</td><td>'+dateText(r.next_date)+'</td><td class="numeric amount-cell">'+money(r.amount)+'</td><td>'+statusPill(r.is_active?'Activa':'Inactiva',r.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-recurring" data-id="'+r.id+'">'+(r.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(7,'No hay movimientos programados.');
+ $('recurringEmpty').classList.toggle('hidden',state.recurring.length>0);
+}
+function renderDocuments(){
+ $('documentsTable').innerHTML=state.documents.map(d=>'<tr><td><div class="row-main">'+escapeHtml(d.file_name)+'</div><div class="row-sub">'+escapeHtml(d.notes||'')+'</div></td><td>'+escapeHtml(d.record_type)+'</td><td>'+dateText(d.document_date)+'</td><td>'+dateText(d.created_at)+'</td><td>'+((Number(d.size_bytes||0)/1024).toFixed(1))+' KB</td><td><button class="table-action" data-action="open-document" data-id="'+d.id+'">Abrir</button></td></tr>').join('')||emptyRow(6,'No hay documentos cargados.');
+ $('documentsEmpty').classList.toggle('hidden',state.documents.length>0);
+}
+function renderAudit(){
+ $('auditTable').innerHTML=state.audit.map(a=>'<tr><td>'+dateText(a.changed_at)+'</td><td>'+escapeHtml(a.table_name.replace('finance_',''))+'</td><td>'+escapeHtml(a.action)+'</td><td>'+escapeHtml(a.record_id||'—')+'</td><td>'+escapeHtml(a.changed_by||'—')+'</td></tr>').join('')||emptyRow(5,'No hay actividad registrada.');
+ $('auditEmpty').classList.toggle('hidden',state.audit.length>0);
+}
+function renderAll(){
+ fillSelects();renderDashboard();renderAccounts();renderCategories();renderParties();renderTransactions();renderTransfers();renderPayables();renderReceivables();renderReconciliations();renderBudgets();renderRecurring();renderDocuments();renderAudit();
+}
+async function loadAll(){
+ const specs=[
+  ['accounts',db.from('finance_account_balances').select('*').order('display_order').order('name')],
+  ['categories',db.from('finance_categories').select('*').order('direction').order('display_order').order('name')],
+  ['parties',db.from('finance_parties').select('*').order('name')],
+  ['transactions',db.from('finance_transactions').select('*').order('transaction_date',{ascending:false}).order('created_at',{ascending:false}).limit(300)],
+  ['transfers',db.from('finance_transfers').select('*').order('transfer_date',{ascending:false}).limit(150)],
+  ['payables',db.from('finance_payables_status').select('*').order('due_date',{ascending:true}).limit(300)],
+  ['receivables',db.from('finance_receivables_status').select('*').order('due_date',{ascending:true}).limit(300)],
+  ['reconciliations',db.from('finance_reconciliations').select('*').order('period_end',{ascending:false}).limit(100)],
+  ['budgets',db.from('finance_budgets').select('*').order('start_date',{ascending:false})],
+  ['recurring',db.from('finance_recurring_rules').select('*').order('next_date')],
+  ['documents',db.from('finance_documents').select('*').order('created_at',{ascending:false}).limit(200)],
+  ['audit',db.from('finance_audit_log').select('*').order('changed_at',{ascending:false}).limit(100)]
+ ];
+ const results=await Promise.all(specs.map(async ([key,q])=>({key,result:await q})));
+ for(const {key,result} of results){if(result.error)throw new Error('No se pudo cargar '+key+': '+result.error.message);state[key]=result.data||[];}
+ renderAll();
+ window.ahAdminHeaderSyncContentOffset?.();
+}
+async function insertRecord(table,data,buttonId){
+ setStatusButton(buttonId,true);
+ try{
+  const {error}=await db.from(table).insert(data);
+  if(error)throw error;
+  showNotice('Registro guardado correctamente.');
+  closeAllForms();await loadAll();return true;
+ }catch(error){showNotice('No se pudo guardar el registro: '+(error.message||'Error de conexión.'),'error');return false;}
+ finally{setStatusButton(buttonId,false);}
+}
+function openSettlement(type,id){
+ const isPay=type==='payable_payment';
+ const row=isPay?state.payables.find(x=>x.id===id):state.receivables.find(x=>x.id===id);
+ if(!row)return;
+ $('settlementType').value=type;$('settlementId').value=id;
+ $('settlementTitle').textContent=isPay?'Registrar pago':'Registrar recaudo';
+ $('settlementAmount').value=Number(row.outstanding_amount||0).toFixed(2);
+ $('settlementDate').value=today();$('settlementNotes').value='';
+ $('settlementModal').hidden=false;
+ $('settlementAccount').innerHTML=accountOptions();
+}
+function closeSettlement(){$('settlementModal').hidden=true}
+function showLogin(message=''){
+ $('sessionGate').hidden=true;$('loginCard').classList.remove('hidden');$('adminArea').classList.add('hidden');
+ $('logoutBtn')?.classList.add('hidden');$('loginStatus').textContent=message;
+ window.ahAdminHeaderSyncContentOffset?.();
+}
+function showAdmin(){
+ $('sessionGate').hidden=true;$('loginCard').classList.add('hidden');$('adminArea').classList.remove('hidden');
+ $('logoutBtn')?.classList.remove('hidden');window.ahAdminHeaderSyncContentOffset?.();
+}
+async function isAdmin(){
+ const {data:userData,error:userError}=await db.auth.getUser();if(userError)throw userError;
+ const user=userData?.user;if(!user)return false;
+ const {data,error}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();
+ if(error)throw error;return Boolean(data);
+}
+async function enterAdmin(){
+ if(entering)return;entering=true;$('sessionGate').hidden=false;$('sessionGateStatus').textContent='Verificando permisos administrativos…';
+ $('loginCard').classList.add('hidden');$('adminArea').classList.add('hidden');
+ try{
+  const {data,error}=await db.auth.getSession();if(error)throw error;
+  if(!data?.session?.user){showLogin();return;}
+  if(!(await isAdmin())){await db.auth.signOut();showLogin('Esta cuenta no tiene permisos de administración.');return;}
+  showAdmin();await loadAll();
+ }catch(error){showLogin('No fue posible verificar el acceso o cargar Finanzas. '+(error.message||''));}
+ finally{entering=false;}
+}
 
-  function showLogin(message=''){
-    $('sessionGate').hidden = true;
-    $('loginCard').classList.remove('hidden');
-    $('adminArea').classList.add('hidden');
-    $('logoutBtn')?.classList.add('hidden');
-    $('loginStatus').textContent = message;
-    window.ahAdminHeaderSyncContentOffset?.();
-  }
+$('loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();$('loginBtn').disabled=true;$('loginStatus').textContent='Verificando acceso…';
+ try{
+  const {error}=await db.auth.signInWithPassword({email:$('adminEmail').value.trim(),password:$('adminPassword').value});
+  if(error){$('loginStatus').textContent='No fue posible iniciar sesión con esos datos.';return;}
+  if(!(await isAdmin())){await db.auth.signOut();$('loginStatus').textContent='Esta cuenta no tiene permisos de administración.';return;}
+  showAdmin();await loadAll();
+ }catch(error){$('loginStatus').textContent='No fue posible verificar el acceso: '+(error.message||'');}
+ finally{$('loginBtn').disabled=false;}
+});
+$('logoutBtn')?.addEventListener('click',async()=>{
+ $('logoutBtn').disabled=true;try{await db.auth.signOut();showLogin('La sesión se cerró correctamente.');}finally{$('logoutBtn').disabled=false;}
+});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')showLogin();});
 
-  function showAdmin(){
-    $('sessionGate').hidden = true;
-    $('loginCard').classList.add('hidden');
-    $('adminArea').classList.remove('hidden');
-    $('logoutBtn')?.classList.remove('hidden');
-    window.ahAdminHeaderSyncContentOffset?.();
-  }
+document.querySelector('.tab-nav').addEventListener('click',event=>{
+ const b=event.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab);
+});
+document.addEventListener('click',async event=>{
+ const nav=event.target.closest('[data-tab-link]');if(nav){switchTab(nav.dataset.tabLink);return;}
+ const obligationTab=event.target.closest('[data-obligation-tab]');
+ if(obligationTab){
+  state.obligationTab=obligationTab.dataset.obligationTab;
+  document.querySelectorAll('[data-obligation-tab]').forEach(x=>x.classList.toggle('active',x===obligationTab));
+  $('payablesContent').classList.toggle('hidden',state.obligationTab!=='payables');
+  $('receivablesContent').classList.toggle('hidden',state.obligationTab!=='receivables');return;
+ }
+ const categoryTab=event.target.closest('[data-category-filter]');
+ if(categoryTab){
+  state.categoryFilter=categoryTab.dataset.categoryFilter;
+  document.querySelectorAll('[data-category-filter]').forEach(x=>x.classList.toggle('active',x===categoryTab));
+  renderCategories();return;
+ }
+ const b=event.target.closest('[data-action]');if(!b)return;
+ const action=b.dataset.action,id=b.dataset.id;
+ if(action==='toggle-form'){toggleForm(b.dataset.form);return;}
+ if(action==='cancel-form'){toggleForm(b.dataset.form,false);return;}
+ if(action==='new-transaction'){switchTab('transactions');closeAllForms();toggleForm('transactionForm',true);$('txDate').value=today();fillSelects();return;}
+ if(action==='new-transfer'){switchTab('transactions');closeAllForms();toggleForm('transferForm',true);$('transferDate').value=today();fillSelects();return;}
+ if(action==='refresh'){try{await loadAll();showNotice('Datos financieros actualizados.');}catch(e){showNotice(e.message,'error');}return;}
+ if(action==='close-settlement'){closeSettlement();return;}
+ if(action==='settle-payable'){openSettlement('payable_payment',id);return;}
+ if(action==='settle-receivable'){openSettlement('receivable_collection',id);return;}
+ if(action==='toggle-account'||action==='toggle-category'||action==='toggle-party'||action==='toggle-budget'||action==='toggle-recurring'){
+  const mapping={ 'toggle-account':['finance_accounts',state.accounts], 'toggle-category':['finance_categories',state.categories], 'toggle-party':['finance_parties',state.parties], 'toggle-budget':['finance_budgets',state.budgets], 'toggle-recurring':['finance_recurring_rules',state.recurring] };
+  const [table,rows]=mapping[action],row=rows.find(x=>x.id===id);if(!row)return;
+  const {error}=await db.from(table).update({is_active:!row.is_active,updated_by:(await db.auth.getUser()).data.user.id}).eq('id',id);
+  if(error){showNotice('No se pudo actualizar el estado: '+error.message,'error');return;}
+  await loadAll();showNotice('Estado actualizado.');return;
+ }
+ if(action==='void-transaction'||action==='void-transfer'){
+  const table=action==='void-transaction'?'finance_transactions':'finance_transfers';
+  if(!confirm('¿Anular este registro? Se conservará en el historial y dejará de afectar los saldos.'))return;
+  const user=(await db.auth.getUser()).data.user;
+  const {error}=await db.from(table).update({status:'voided',updated_by:user.id}).eq('id',id);
+  if(error){showNotice('No se pudo anular el registro: '+error.message,'error');return;}
+  await loadAll();showNotice('Registro anulado; se conservó el historial.');return;
+ }
+ if(action==='confirm-reconciliation'){
+  const row=state.reconciliations.find(x=>x.id===id);if(!row)return;
+  const status=Math.abs(Number(row.difference))<0.01?'reconciled':'needs_review';
+  const user=(await db.auth.getUser()).data.user;
+  const {error}=await db.from('finance_reconciliations').update({status,confirmed_by:user.id,confirmed_at:new Date().toISOString(),updated_by:user.id}).eq('id',id);
+  if(error){showNotice('No se pudo confirmar: '+error.message,'error');return;}
+  await loadAll();showNotice(status==='reconciled'?'Conciliación confirmada.':'La diferencia quedó marcada para revisión.');return;
+ }
+ if(action==='open-document'){
+  const d=state.documents.find(x=>x.id===id);if(!d)return;
+  const {data,error}=await db.storage.from(BUCKET).createSignedUrl(d.storage_path,60);
+  if(error){showNotice('No se pudo abrir el documento: '+error.message,'error');return;}
+  window.open(data.signedUrl,'_blank','noopener');return;
+ }
+});
 
-  async function isCurrentUserAdmin(){
-    const {data:userData,error:userError} = await db.auth.getUser();
-    if(userError) throw userError;
-    const user = userData?.user;
-    if(!user) return false;
+$('txType').addEventListener('change',()=>updateSelect('txCategory',categoryOptions($('txType').value)));
+$('categoryDirection').addEventListener('change',()=>{
+ const dir=$('categoryDirection').value;
+ updateSelect('categoryParent','<option value="">Sin categoría principal</option>'+state.categories.filter(c=>c.is_active&&c.direction===dir).map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join(''));
+});
+$('reconciliationAccount').addEventListener('change',()=>{
+ const a=state.accounts.find(x=>x.id===$('reconciliationAccount').value);
+ $('reconciliationBook').value=a?Number(a.current_balance||0).toFixed(2):'0';
+});
 
-    const {data:admin,error:adminError} = await db
-      .from('admin_users')
-      .select('user_id')
-      .eq('user_id',user.id)
-      .maybeSingle();
-    if(adminError) throw adminError;
-    return Boolean(admin);
-  }
+$('financeAccountForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const type=$('accountType').value,opening=Number($('accountOpening').value||0);
+ const data={
+  name:$('accountName').value.trim(),account_type:type,institution:$('accountInstitution').value.trim()||null,
+  currency_code:'COP',opening_balance:opening,opening_date:$('accountOpeningDate').value||null,
+  credit_limit:Number($('accountCreditLimit').value||0),
+  statement_close_day:$('accountCloseDay').value?Number($('accountCloseDay').value):null,
+  payment_due_day:$('accountDueDay').value?Number($('accountDueDay').value):null,
+  account_reference:$('accountReference').value.trim()||null,notes:$('accountNotes').value.trim()||null,
+  created_by:(await db.auth.getUser()).data.user.id
+ };
+ if(opening>0&&!data.opening_date){showNotice('Indica la fecha a la que corresponde el saldo inicial.','error');return;}
+ const ok=await insertRecord('finance_accounts',data,'accountSaveBtn');if(ok)event.target.reset();
+});
+$('financeCategoryForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={name:$('categoryName').value.trim(),direction:$('categoryDirection').value,parent_id:$('categoryParent').value||null,color:$('categoryColor').value||null,notes:$('categoryNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_categories',data,'categorySaveBtn');if(ok)event.target.reset();
+});
+$('financePartyForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={name:$('partyName').value.trim(),party_type:$('partyType').value,document_type:$('partyDocumentType').value.trim()||null,document_number:$('partyDocument').value.trim()||null,phone:$('partyPhone').value.trim()||null,email:$('partyEmail').value.trim()||null,address:$('partyAddress').value.trim()||null,notes:$('partyNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_parties',data,'partySaveBtn');if(ok)event.target.reset();
+});
+$('financeTransactionForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const source=$('txSource').value,notes=$('txNotes').value.trim();
+ if(source==='informal'&&!notes){showNotice('En movimientos informales o sin factura, deja una observación que explique el concepto.','error');return;}
+ const data={
+  transaction_date:$('txDate').value,transaction_type:$('txType').value,account_id:$('txAccount').value,
+  category_id:$('txCategory').value,party_id:$('txParty').value||null,amount:Number($('txAmount').value),
+  currency_code:'COP',description:$('txDescription').value.trim(),payment_method:$('txPayment').value||null,
+  source,reference_number:$('txReference').value.trim()||null,has_invoice:$('txHasInvoice').checked,
+  notes:notes||null,created_by:(await db.auth.getUser()).data.user.id
+ };
+ const ok=await insertRecord('finance_transactions',data,'txSaveBtn');if(ok)event.target.reset();
+});
+$('financeTransferForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={transfer_date:$('transferDate').value,from_account_id:$('transferFrom').value,to_account_id:$('transferTo').value,amount:Number($('transferAmount').value),description:$('transferDescription').value.trim(),source:'manual',notes:$('transferNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ if(data.from_account_id===data.to_account_id){showNotice('La cuenta de origen y destino deben ser distintas.','error');return;}
+ const ok=await insertRecord('finance_transfers',data,'transferSaveBtn');if(ok)event.target.reset();
+});
+$('financePayableForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={party_id:$('payableParty').value||null,party_name:$('payablePartyName').value.trim(),category_id:$('payableCategory').value||null,invoice_number:$('payableInvoice').value.trim()||null,issue_date:$('payableIssueDate').value,due_date:$('payableDueDate').value||null,amount:Number($('payableAmount').value),currency_code:'COP',description:$('payableDescription').value.trim(),source:$('payableSource').value,notes:$('payableNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_payables',data,'payableSaveBtn');if(ok)event.target.reset();
+});
+$('financeReceivableForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={party_id:$('receivableParty').value||null,party_name:$('receivablePartyName').value.trim(),category_id:$('receivableCategory').value||null,reference_number:$('receivableReference').value.trim()||null,issue_date:$('receivableIssueDate').value,due_date:$('receivableDueDate').value||null,amount:Number($('receivableAmount').value),currency_code:'COP',description:$('receivableDescription').value.trim(),source:$('receivableSource').value,notes:$('receivableNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_receivables',data,'receivableSaveBtn');if(ok)event.target.reset();
+});
+$('settlementForm').addEventListener('submit',async event=>{
+ event.preventDefault();const type=$('settlementType').value,isPay=type==='payable_payment',id=$('settlementId').value;
+ const data={transaction_date:$('settlementDate').value,transaction_type:type,account_id:$('settlementAccount').value,category_id:null,payable_id:isPay?id:null,receivable_id:isPay?null:id,amount:Number($('settlementAmount').value),currency_code:'COP',description:(isPay?'Pago de obligación ':'Recaudo de cuenta por cobrar ')+id.slice(0,8),source:'manual',notes:$('settlementNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ setStatusButton('settlementSaveBtn',true);
+ try{
+  const {error}=await db.from('finance_transactions').insert(data);if(error)throw error;
+  closeSettlement();showNotice(isPay?'Pago registrado.':'Recaudo registrado.');await loadAll();
+ }catch(error){showNotice('No se pudo registrar: '+error.message,'error');}
+ finally{setStatusButton('settlementSaveBtn',false);}
+});
+$('financeReconciliationForm').addEventListener('submit',async event=>{
+ event.preventDefault();const account=state.accounts.find(a=>a.id===$('reconciliationAccount').value);if(!account){showNotice('Selecciona una cuenta.','error');return;}
+ const book=Number(account.current_balance||0),statement=Number($('reconciliationStatement').value||0),diff=statement-book;
+ const data={account_id:account.id,period_end:$('reconciliationDate').value,book_balance:book,statement_balance:statement,status:Math.abs(diff)<0.01?'reconciled':'needs_review',notes:$('reconciliationNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ setStatusButton('reconciliationSaveBtn',true);
+ try{const user=(await db.auth.getUser()).data.user;if(data.status==='reconciled'){data.confirmed_by=user.id;data.confirmed_at=new Date().toISOString();}
+  const {error}=await db.from('finance_reconciliations').insert(data);if(error)throw error;
+  showNotice(Math.abs(diff)<0.01?'Conciliación guardada sin diferencias.':'La conciliación quedó con una diferencia de '+money(diff)+' para revisión.');
+  $('reconciliationForm').classList.add('hidden');event.target.reset();await loadAll();
+ }catch(error){showNotice('No se pudo guardar la conciliación: '+error.message,'error');}
+ finally{setStatusButton('reconciliationSaveBtn',false);}
+});
+$('financeBudgetForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data={name:$('budgetName').value.trim(),period_type:$('budgetPeriod').value,start_date:$('budgetStart').value,end_date:$('budgetEnd').value,amount:Number($('budgetAmount').value),notes:$('budgetNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ setStatusButton('budgetSaveBtn',true);
+ try{
+  const {data:budget,error}=await db.from('finance_budgets').insert(data).select('id').single();if(error)throw error;
+  const cat=$('budgetCategory').value,catAmount=Number($('budgetCategoryAmount').value||0);
+  if(cat){const {error:lineError}=await db.from('finance_budget_lines').insert({budget_id:budget.id,category_id:cat,amount:catAmount});if(lineError)throw lineError;}
+  $('budgetForm').classList.add('hidden');event.target.reset();showNotice('Presupuesto guardado.');await loadAll();
+ }catch(error){showNotice('No se pudo guardar el presupuesto: '+error.message,'error');}
+ finally{setStatusButton('budgetSaveBtn',false);}
+});
+$('financeRecurringForm').addEventListener('submit',async event=>{
+ event.preventDefault();const type=$('recurringType').value,category=$('recurringCategory').value;
+ const data={title:$('recurringTitle').value.trim(),transaction_type:type,amount:Number($('recurringAmount').value),frequency:$('recurringFrequency').value,start_date:$('recurringStart').value,next_date:$('recurringNext').value||null,account_id:$('recurringAccount').value||null,category_id:type==='transfer'?null:(category||null),notes:$('recurringNotes').value.trim()||null,is_active:false,created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_recurring_rules',data,'recurringSaveBtn');if(ok)event.target.reset();
+});
+$('recurringType').addEventListener('change',()=>updateSelect('recurringCategory',categoryOptions($('recurringType').value==='income'?'income':'expense')));
 
-  async function enterAdmin(){
-    if(entering) return;
-    entering = true;
-    $('sessionGate').hidden = false;
-    $('sessionGateStatus').textContent = 'Verificando permisos administrativos…';
-    $('loginCard').classList.add('hidden');
-    $('adminArea').classList.add('hidden');
+$('financeDocumentForm').addEventListener('submit',async event=>{
+ event.preventDefault();const file=$('documentFile').files?.[0];if(!file){showNotice('Selecciona un archivo.','error');return;}
+ if(file.size>15*1024*1024){showNotice('El archivo supera el máximo de 15 MB.','error');return;}
+ const safeName=file.name.replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-120);
+ const path='supports/'+today().slice(0,7)+'/'+crypto.randomUUID()+'-'+safeName;
+ setStatusButton('documentSaveBtn',true);
+ try{
+  const {error:uploadError}=await db.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',contentType:file.type||'application/octet-stream',upsert:false});
+  if(uploadError)throw uploadError;
+  const {error}=await db.from('finance_documents').insert({record_type:$('documentType').value,record_id:$('documentRecord').value.trim()||null,storage_path:path,file_name:file.name,content_type:file.type||null,size_bytes:file.size,document_date:$('documentDate').value||null,notes:$('documentNotes').value.trim()||null,uploaded_by:(await db.auth.getUser()).data.user.id});
+  if(error)throw error;
+  event.target.reset();showNotice('Documento guardado en el archivo privado de Finanzas.');await loadAll();
+ }catch(error){showNotice('No se pudo guardar el documento: '+error.message,'error');}
+ finally{setStatusButton('documentSaveBtn',false);}
+});
 
-    try{
-      const {data:sessionData,error:sessionError} = await db.auth.getSession();
-      if(sessionError) throw sessionError;
-      if(!sessionData?.session?.user){
-        showLogin();
-        return;
-      }
-
-      const allowed = await isCurrentUserAdmin();
-      if(!allowed){
-        await db.auth.signOut();
-        showLogin('Esta cuenta no tiene permisos de administración.');
-        return;
-      }
-      showAdmin();
-    }catch(error){
-      showLogin('No fue posible verificar los permisos. Revisa la conexión e inténtalo nuevamente.');
-    }finally{
-      entering = false;
-    }
-  }
-
-  $('loginForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    $('loginBtn').disabled = true;
-    $('loginStatus').textContent = 'Verificando acceso…';
-    try{
-      const {error} = await db.auth.signInWithPassword({
-        email:$('adminEmail').value.trim(),
-        password:$('adminPassword').value
-      });
-      if(error){
-        $('loginStatus').textContent = 'No fue posible iniciar sesión con esos datos.';
-        return;
-      }
-      const allowed = await isCurrentUserAdmin();
-      if(!allowed){
-        await db.auth.signOut();
-        $('loginStatus').textContent = 'Esta cuenta no tiene permisos de administración.';
-        return;
-      }
-      showAdmin();
-    }catch(error){
-      $('loginStatus').textContent = 'No fue posible verificar el acceso. Inténtalo nuevamente.';
-    }finally{
-      $('loginBtn').disabled = false;
-    }
-  });
-
-  $('logoutBtn')?.addEventListener('click', async () => {
-    $('logoutBtn').disabled = true;
-    try{
-      await db.auth.signOut();
-      showLogin('La sesión se cerró correctamente.');
-    }catch(error){
-      $('loginStatus').textContent = 'No fue posible cerrar la sesión.';
-    }finally{
-      $('logoutBtn').disabled = false;
-    }
-  });
-
-  db.auth.onAuthStateChange((event) => {
-    if(event === 'SIGNED_OUT') showLogin();
-  });
-
-  enterAdmin();
+// Fecha por defecto en formularios: no crea registros hasta que el usuario los confirme.
+['txDate','transferDate','payableIssueDate','receivableIssueDate','reconciliationDate','documentDate','recurringStart'].forEach(id=>{if($(id)&&id!=='documentDate')$(id).value=today();});
+$('budgetStart').value=today();$('budgetEnd').value=today();$('settlementDate').value=today();
+enterAdmin();
 })();
 </script>
 </body>
