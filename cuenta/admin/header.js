@@ -12,6 +12,7 @@
     { id: "communications", label: "COMUNICACIONES", title: "Comunicaciones", href: "../../cuenta/comunicaciones/?v=20261019-1" },
     { id: "inventory", label: "INVENTARIO", title: "Inventario", href: "../../cuenta/inventario/?v=20261019-1" },
     { id: "statistics", label: "ESTADÍSTICAS", title: "Estadísticas", href: "../../cuenta/estadisticas/?v=20261019-1" },
+    { id: "finances", label: "FINANZAS", title: "Finanzas", href: "../../cuenta/finanzas/?v=20261203-1" },
     { id: "menu", label: "MENÚ", title: "Menú", href: "../../cuenta/menu/?v=20261023-1" }
   ];
 
