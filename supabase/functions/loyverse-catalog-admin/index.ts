@@ -19,6 +19,9 @@ const SUPABASE_AUTH = getSupabaseAuth();
 const LOYVERSE_BASE_URL = "https://api.loyverse.com/v1.0";
 const PAGE_SIZE = 250;
 const MAX_PAGES = 100;
+// Las compras nuevas actualizan Loyverse y crean su capa FIFO. El consumo por ventas
+// permanece gobernado por avohouse_inventory_fifo_config.is_enabled.
+const PURCHASE_INVENTORY_MOVEMENTS_ENABLED = true;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -193,7 +196,7 @@ async function getLiveEditData(token: string, itemId: string, variantId: string)
     loyverseGet(token, "/inventory?variant_ids=" + encodeURIComponent(variantId) + "&limit=250"),
     loyverseGet(token, "/stores?limit=250"),
     supabaseRequest(
-      "/rest/v1/loyverse_item_variants?select=variant_id,purchase_pack_size,purchase_presentation_cost,purchase_presentation_content_ml&variant_id=eq." +
+      "/rest/v1/loyverse_item_variants?select=variant_id,purchase_pack_size,purchase_presentation_cost,purchase_presentation_content_ml,purchase_cost_basis&variant_id=eq." +
         encodeURIComponent(variantId) + "&limit=1",
       { method: "GET" },
     ),
@@ -208,6 +211,7 @@ async function getLiveEditData(token: string, itemId: string, variantId: string)
       pack_size: purchase?.purchase_pack_size ?? null,
       presentation_cost: purchase?.purchase_presentation_cost ?? null,
       content_ml: purchase?.purchase_presentation_content_ml ?? null,
+      cost_basis: purchase?.purchase_cost_basis ?? "ml",
     },
   };
 }
@@ -309,6 +313,7 @@ async function createCatalogItem(token: string, payload: any) {
   const isComposite = productType === "composite";
   const trackStock = isComposite || isInsumosCategory ? false : Boolean(payload?.track_stock);
   const availableForSale = isInsumosCategory ? false : payload?.available_for_sale !== false;
+  const purchaseCostBasis = isInsumosCategory && String(payload?.purchase_cost_basis || "ml").trim().toLowerCase() === "unit" ? "unit" : "ml";
 
   let unitCost: number | null = null;
   let packSize: number | null = null;
@@ -319,12 +324,17 @@ async function createCatalogItem(token: string, payload: any) {
     const purchaseCost = finiteNumber(payload?.purchase_cost, "costo de compra");
     if (purchaseCost < 0 || purchaseCost > 1000000000) throw new Error("El costo de compra debe ser un número válido no negativo.");
     if (isInsumosCategory) {
-      const contentMl = finiteNumber(payload?.purchase_content_ml, "contenido de la presentación");
-      if (contentMl <= 0 || contentMl > 1000000000) throw new Error("El contenido de la presentación debe ser mayor que 0 ml.");
       packSize = 1;
       presentationCost = purchaseCost;
-      presentationContentMl = contentMl;
-      unitCost = purchaseCost / contentMl;
+      if (purchaseCostBasis === "unit") {
+        presentationContentMl = null;
+        unitCost = purchaseCost;
+      } else {
+        const contentMl = finiteNumber(payload?.purchase_content_ml, "contenido de la presentación");
+        if (contentMl <= 0 || contentMl > 1000000000) throw new Error("El contenido de la presentación debe ser mayor que 0 ml.");
+        presentationContentMl = contentMl;
+        unitCost = purchaseCost / contentMl;
+      }
     } else {
       const pack = finiteNumber(payload?.pack_size, "unidades por presentación");
       if (!Number.isInteger(pack) || pack <= 0 || pack > 100000) throw new Error("Las unidades por presentación deben ser un entero mayor que 0.");
@@ -376,7 +386,6 @@ async function createCatalogItem(token: string, payload: any) {
 
   const variantPayload: Record<string, unknown> = {
     cost: isComposite ? 0 : unitCost,
-    purchase_cost: isComposite ? 0 : unitCost,
     default_pricing_type: "FIXED",
     default_price: price,
     stores: [{
@@ -386,6 +395,10 @@ async function createCatalogItem(token: string, payload: any) {
       optimal_stock: trackStock ? optimalStock : null,
     }],
   };
+  // Loyverse rejects purchase_cost whenever track_stock=false. For untracked
+  // Insumos, keep the purchase presentation cost and basis in Supabase while
+  // retaining the unit cost on the Loyverse variant for composite recipe costing.
+  if (trackStock) variantPayload.purchase_cost = isComposite ? 0 : unitCost;
   const itemPayload: Record<string, unknown> = {
     item_name: itemName, category_id: categoryId, track_stock: trackStock,
     sold_by_weight: false, is_composite: isComposite, use_production: false,
@@ -415,11 +428,11 @@ async function createCatalogItem(token: string, payload: any) {
   if (!isComposite && packSize !== null && presentationCost !== null) {
     await supabaseRequest("/rest/v1/loyverse_item_variants?variant_id=eq."+encodeURIComponent(variantId),{
       method:"PATCH",headers:{Prefer:"return=minimal"},
-      body:JSON.stringify({purchase_pack_size:packSize,purchase_presentation_cost:presentationCost,purchase_presentation_content_ml:presentationContentMl}),
+      body:JSON.stringify({purchase_pack_size:packSize,purchase_presentation_cost:presentationCost,purchase_presentation_content_ml:presentationContentMl,purchase_cost_basis:purchaseCostBasis}),
     });
   }
   if (inventoryLevels.length) await mirrorEditedInventory(inventoryLevels);
-  return {ok:true,item_id:itemId,variant_id:variantId,item_name:String(liveItem?.item_name||itemName),product_type:productType,unit_cost:unitCost,purchase_pack_size:packSize,purchase_presentation_cost:presentationCost,purchase_presentation_content_ml:presentationContentMl,initial_stock:trackStock?initialStock:null,available_for_sale:availableForSale,created_at:liveItem?.created_at??null};
+  return {ok:true,item_id:itemId,variant_id:variantId,item_name:String(liveItem?.item_name||itemName),product_type:productType,unit_cost:unitCost,purchase_pack_size:packSize,purchase_presentation_cost:presentationCost,purchase_presentation_content_ml:presentationContentMl,purchase_cost_basis:purchaseCostBasis,initial_stock:trackStock?initialStock:null,available_for_sale:availableForSale,created_at:liveItem?.created_at??null};
 }
 
 async function updateCatalogItem(token: string, payload: any) {
@@ -441,7 +454,9 @@ async function updateCatalogItem(token: string, payload: any) {
   const isInsumosCategory=String(nextCategory?.name||"").trim().toLowerCase()==="insumos";
   const currentTrackStock=Boolean(currentItem?.track_stock);
   const requestedTrackStock=itemChanges?.track_stock===undefined?currentTrackStock:Boolean(itemChanges.track_stock);
-  const nextTrackStock=Boolean(currentItem?.is_composite)||isInsumosCategory?false:requestedTrackStock;
+  const purchaseCostBasis=String(live.purchase_settings?.cost_basis??"ml").trim().toLowerCase();
+  const isMlBasedInsumosCategory=isInsumosCategory&&purchaseCostBasis!=="unit";
+  const nextTrackStock=Boolean(currentItem?.is_composite)||isMlBasedInsumosCategory?false:requestedTrackStock;
 
   let nextComponents=Array.isArray(currentItem?.components)?currentItem.components:[];
   if(Boolean(currentItem?.is_composite)&&itemChanges?.components!==undefined){
@@ -522,9 +537,13 @@ async function updateCatalogItem(token: string, payload: any) {
   let nextPackSize=currentPurchaseSettings?.pack_size==null?null:Number(currentPurchaseSettings.pack_size);
   let nextPresentationCost=currentPurchaseSettings?.presentation_cost==null?null:Number(currentPurchaseSettings.presentation_cost);
   let nextContentMl=currentPurchaseSettings?.content_ml==null?null:Number(currentPurchaseSettings.content_ml);
+  if(hasContentInput){
+    const contentInput=purchaseChanges?.presentation_content_ml;
+    nextContentMl=contentInput===null||contentInput===""?null:Number(contentInput);
+  }
 
   if(!isInsumosCategory&&hasContentInput)nextContentMl=null;
-  if(isInsumosCategory){
+  if(isMlBasedInsumosCategory){
     if(!hasPresentationCostInput && (nextPresentationCost===null||!Number.isFinite(nextPresentationCost))) throw new Error("El producto de la categoría Insumos requiere un costo de compra por presentación.");
     if(!hasContentInput && (nextContentMl===null||!Number.isFinite(nextContentMl)||nextContentMl<=0)) throw new Error("El producto de la categoría Insumos requiere el contenido de la presentación en ml.");
     const contentRaw=hasContentInput?String(purchaseChanges?.presentation_content_ml??"").trim():String(nextContentMl??"").trim();
@@ -575,7 +594,7 @@ async function updateCatalogItem(token: string, payload: any) {
   const currentContentComparable=currentPurchaseSettings?.content_ml==null?null:Number(currentPurchaseSettings.content_ml);
   purchaseSettingsChanged=nextPackSize!==currentPackComparable||nextPresentationCost!==currentPresentationComparable||nextContentMl!==currentContentComparable;
 
-  if(inventoryChanges?.stock_after!==undefined&&inventoryChanges.stock_after!==""&&nextTrackStock&&!isInsumosCategory){
+  if(inventoryChanges?.stock_after!==undefined&&inventoryChanges.stock_after!==""&&nextTrackStock&&!isMlBasedInsumosCategory){
     const stockAfter=finiteNumber(inventoryChanges.stock_after,"existencias");if(stockAfter<0)throw new Error("Las existencias no pueden ser negativas desde esta pantalla.");
     const currentLevel=(Array.isArray(live.inventory_levels)?live.inventory_levels:[]).find((level:any)=>String(level?.store_id||"")===storeId),currentStock=currentLevel?Number(currentLevel.in_stock??0):0;
     if(stockAfter!==currentStock){inventoryChanged=true;await loyversePost(token,"/inventory",{inventory_levels:[{variant_id:variantId,store_id:storeId,stock_after:stockAfter}]});}
@@ -603,6 +622,250 @@ async function updateCatalogItem(token: string, payload: any) {
   }
   await mirrorEditedItem(verified.item);await mirrorEditedVariant(verified.variant);await mirrorEditedInventory(verified.inventory_levels);
   return{ok:true,item:verified.item,variant:verified.variant,inventory_levels:verified.inventory_levels,stores:verified.stores,store_id:storeId,changed:{item:itemChanged,variant:variantChanged,inventory:inventoryChanged,purchase_settings:purchaseSettingsChanged},edited_at:new Date().toISOString()};
+}
+
+
+function normalizeCatalogName(value: unknown): string {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("es");
+}
+
+async function updateCompositeRecipeComponentsSafely(token: string, itemSummary: any, components: any[]) {
+  const itemId = requiredString(itemSummary?.id, "artículo compuesto");
+  const currentItem = await loyverseGet(token, "/items/" + encodeURIComponent(itemId));
+  if (String(currentItem?.id || "") !== itemId || !Boolean(currentItem?.is_composite)) {
+    throw new Error("No se pudo verificar el producto compuesto " + String(itemSummary?.item_name || itemId) + ".");
+  }
+  let variants = Array.isArray(currentItem?.variants) ? currentItem.variants : [];
+  if (!variants.length) {
+    const body = await loyverseGet(token, "/variants?items_ids=" + encodeURIComponent(itemId) + "&limit=250");
+    variants = Array.isArray(body?.variants) ? body.variants.filter((v: any) => String(v?.item_id || "") === itemId) : [];
+  }
+  if (!variants.length || variants.some((v: any) => !v?.variant_id)) {
+    throw new Error("No pude recuperar las variantes existentes de " + String(currentItem?.item_name || itemId) + "; no modifiqué su receta.");
+  }
+  const variantPayloads = variants.map((v: any) => {
+    const out: Record<string, unknown> = {
+      variant_id: String(v.variant_id),
+      item_id: String(v.item_id || itemId),
+      default_pricing_type: String(v.default_pricing_type || "FIXED"),
+      stores: (Array.isArray(v.stores) ? v.stores : []).map((store: any) => ({
+        store_id: String(store?.store_id || ""),
+        pricing_type: String(store?.pricing_type || "FIXED"),
+        price: Number(store?.price ?? 0),
+        available_for_sale: store?.available_for_sale !== false,
+        low_stock: store?.low_stock ?? null,
+        optimal_stock: store?.optimal_stock ?? null,
+      })).filter((store: any) => store.store_id),
+    };
+    if (v.sku !== null && v.sku !== undefined && String(v.sku).trim()) out.sku = String(v.sku);
+    if (v.reference_variant_id) out.reference_variant_id = String(v.reference_variant_id);
+    if (v.barcode) out.barcode = String(v.barcode);
+    if (v.option1_value !== null && v.option1_value !== undefined) out.option1_value = v.option1_value;
+    if (v.option2_value !== null && v.option2_value !== undefined) out.option2_value = v.option2_value;
+    if (v.option3_value !== null && v.option3_value !== undefined) out.option3_value = v.option3_value;
+    if (v.cost !== null && v.cost !== undefined && Number.isFinite(Number(v.cost))) out.cost = Number(v.cost);
+    if (Boolean(currentItem?.track_stock) && v.purchase_cost !== null && v.purchase_cost !== undefined && Number.isFinite(Number(v.purchase_cost))) out.purchase_cost = Number(v.purchase_cost);
+    if (v.default_price !== null && v.default_price !== undefined && Number.isFinite(Number(v.default_price))) out.default_price = Number(v.default_price);
+    return out;
+  });
+  const payload: Record<string, unknown> = {
+    id: itemId,
+    item_name: String(currentItem.item_name || itemSummary.item_name),
+    category_id: currentItem.category_id ?? null,
+    track_stock: Boolean(currentItem.track_stock),
+    sold_by_weight: Boolean(currentItem.sold_by_weight),
+    is_composite: true,
+    use_production: Boolean(currentItem.use_production),
+    components: components.map((c: any) => ({ variant_id: String(c.variant_id), quantity: Number(c.quantity) })),
+    primary_supplier_id: currentItem.primary_supplier_id ?? null,
+    tax_ids: Array.isArray(currentItem.tax_ids) ? currentItem.tax_ids : [],
+    modifiers_ids: Array.isArray(currentItem.modifiers_ids) ? currentItem.modifiers_ids : [],
+    form: currentItem.form || "SQUARE",
+    color: currentItem.color || "GREY",
+    option1_name: currentItem.option1_name ?? null,
+    option2_name: currentItem.option2_name ?? null,
+    option3_name: currentItem.option3_name ?? null,
+    variants: variantPayloads,
+  };
+  if (currentItem.description !== undefined) payload.description = currentItem.description;
+  if (currentItem.reference_id !== undefined) payload.reference_id = currentItem.reference_id;
+  if (currentItem.image_url !== undefined) payload.image_url = currentItem.image_url;
+  await loyversePost(token, "/items", payload);
+  const verified = await loyverseGet(token, "/items/" + encodeURIComponent(itemId));
+  const normalize = (list: any[]) => (Array.isArray(list) ? list : [])
+    .map((c: any) => ({ variant_id: String(c?.variant_id || ""), quantity: Number(c?.quantity) }))
+    .sort((a: any, b: any) => a.variant_id.localeCompare(b.variant_id));
+  if (JSON.stringify(normalize(verified?.components)) !== JSON.stringify(normalize(payload.components))) {
+    throw new Error("Loyverse no confirmó la receta actualizada de " + String(currentItem?.item_name || itemId) + ".");
+  }
+  await mirrorEditedItem(verified);
+  const finalVariants = Array.isArray(verified?.variants) ? verified.variants : variantPayloads;
+  for (const variant of finalVariants) await mirrorEditedVariant({ ...variant, item_id: itemId });
+  return verified;
+}
+
+async function configureAmarilloTajin(token: string) {
+  const [initialItemsBody, categoriesBody] = await Promise.all([
+    loyverseGet(token, "/items?limit=250&show_deleted=false"),
+    loyverseGet(token, "/categories?limit=250"),
+  ]);
+  const initialItems = (Array.isArray(initialItemsBody?.items) ? initialItemsBody.items : [])
+    .filter((item: any) => item?.id && !item?.deleted_at);
+  const categories = Array.isArray(categoriesBody?.categories) ? categoriesBody.categories : [];
+  const insumosCategory = categories.find((category: any) => normalizeCatalogName(category?.name) === "insumos");
+  if (!insumosCategory?.id) throw new Error("No se encontró la categoría Insumos en Loyverse.");
+
+  const exactTajinMatches = initialItems.filter((item: any) => normalizeCatalogName(item?.item_name) === "tajin");
+  if (exactTajinMatches.length > 1) throw new Error("Hay varios artículos llamados Tajín en Loyverse. No cambié las recetas para evitar elegir el insumo equivocado.");
+
+  let tajinItemId = "";
+  let tajinVariantId = "";
+  if (exactTajinMatches.length === 1) {
+    const existing = exactTajinMatches[0];
+    if (String(existing.category_id || "") !== String(insumosCategory.id)) {
+      throw new Error("Ya existe un artículo llamado Tajín fuera de Insumos. No lo moví ni modifiqué; revisa ese registro antes de continuar.");
+    }
+    const variants = Array.isArray(existing.variants) ? existing.variants : [];
+    if (variants.length !== 1 || !variants[0]?.variant_id) {
+      throw new Error("El artículo Tajín existente no tiene una única variante identificable. No cambié las recetas.");
+    }
+    tajinItemId = String(existing.id);
+    tajinVariantId = String(variants[0].variant_id);
+    const liveTajinItem = await loyverseGet(token, "/items/" + encodeURIComponent(tajinItemId));
+    if (String(liveTajinItem?.category_id || "") !== String(insumosCategory.id)) {
+      throw new Error("El insumo Tajín dejó de estar en la categoría Insumos; no lo moví automáticamente.");
+    }
+    if (liveTajinItem?.track_stock !== false) {
+      throw new Error("Tajín tiene control de existencias activo. No lo desactivé para evitar que Loyverse borre existencias.");
+    }
+    const liveTajinVariant = await loyverseGet(token, "/variants/" + encodeURIComponent(tajinVariantId));
+    if (Math.abs(Number(liveTajinVariant?.cost) - 1000) > 0.000001) {
+      // Update only cost. Do not send item_id, options, stores, or purchase_cost:
+      // this is an untracked Insumo and Loyverse rejects purchase_cost for it.
+      await loyversePost(token, "/variants", { variant_id: tajinVariantId, cost: 1000 });
+    }
+    let verifiedTajinVariant = await loyverseGet(token, "/variants/" + encodeURIComponent(tajinVariantId));
+    if (Math.abs(Number(verifiedTajinVariant?.cost) - 1000) > 0.000001) {
+      throw new Error("Loyverse no confirmó el costo unitario de $1.000 para Tajín.");
+    }
+    const currentStores = Array.isArray(verifiedTajinVariant?.stores) ? verifiedTajinVariant.stores : [];
+    if (currentStores.some((store: any) => store?.available_for_sale !== false || Number(store?.price) !== 0)) {
+      await loyversePost(token, "/variants", {
+        variant_id: tajinVariantId,
+        stores: currentStores.map((store: any) => ({
+          store_id: String(store?.store_id || ""),
+          pricing_type: String(store?.pricing_type || "FIXED"),
+          price: 0,
+          available_for_sale: false,
+          low_stock: store?.low_stock ?? null,
+          optimal_stock: store?.optimal_stock ?? null,
+        })).filter((store: any) => store.store_id),
+      });
+      verifiedTajinVariant = await loyverseGet(token, "/variants/" + encodeURIComponent(tajinVariantId));
+      if ((Array.isArray(verifiedTajinVariant?.stores) ? verifiedTajinVariant.stores : []).some((store: any) => store?.available_for_sale !== false || Number(store?.price) !== 0)) {
+        throw new Error("No se pudo confirmar que Tajín esté deshabilitado para la venta.");
+      }
+    }
+    await supabaseRequest("/rest/v1/loyverse_item_variants?variant_id=eq." + encodeURIComponent(tajinVariantId), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        purchase_cost_basis: "unit",
+        purchase_pack_size: 1,
+        purchase_presentation_cost: 1000,
+        purchase_presentation_content_ml: null,
+        synced_at: new Date().toISOString(),
+      }),
+    });
+    await mirrorEditedItem(await loyverseGet(token, "/items/" + encodeURIComponent(tajinItemId)));
+    await mirrorEditedVariant(verifiedTajinVariant);
+  } else {
+    const created = await createCatalogItem(token, {
+      item_name: "Tajín",
+      category_id: String(insumosCategory.id),
+      product_type: "regular",
+      purchase_cost: 1000,
+      purchase_cost_basis: "unit",
+      price: 0,
+      track_stock: false,
+      available_for_sale: false,
+    });
+    tajinItemId = String(created?.item_id || "");
+    tajinVariantId = String(created?.variant_id || "");
+    if (!tajinItemId || !tajinVariantId) throw new Error("No se pudo crear una variante independiente de Tajín.");
+  }
+
+  const refreshedBody = await loyverseGet(token, "/items?limit=250&show_deleted=false");
+  const items = (Array.isArray(refreshedBody?.items) ? refreshedBody.items : [])
+    .filter((item: any) => item?.id && !item?.deleted_at);
+  const findItem = (name: string) => {
+    const matches = items.filter((item: any) => normalizeCatalogName(item?.item_name) === normalizeCatalogName(name));
+    if (matches.length !== 1) throw new Error("No se pudo identificar de forma única el artículo " + name + " en Loyverse.");
+    return matches[0];
+  };
+  const findVariant = async (name: string, sku: string) => {
+    const item = findItem(name);
+    let variants = Array.isArray(item.variants) ? item.variants : [];
+    if (!variants.length) {
+      const fresh = await loyverseGet(token, "/items/" + encodeURIComponent(String(item.id)));
+      variants = Array.isArray(fresh?.variants) ? fresh.variants : [];
+    }
+    const matches = variants.filter((variant: any) => String(variant?.sku || "") === sku);
+    if (matches.length !== 1 || !matches[0]?.variant_id) throw new Error("No se pudo identificar la variante SKU " + sku + " de " + name + ".");
+    return { item, variant: matches[0] };
+  };
+
+  const [water, fullLiquor, halfLiquor, lemon, tajin, fullComposite, halfComposite] = await Promise.all([
+    findVariant("BAgua", "10010"),
+    findVariant("Aguardiente amarillo", "10013"),
+    findVariant("Aguardiente amarillo 1/2", "10015"),
+    findVariant("Limón", "10039"),
+    (async () => {
+      const item = findItem("Tajín");
+      const fresh = await loyverseGet(token, "/items/" + encodeURIComponent(String(item.id)));
+      const variants = Array.isArray(fresh?.variants) ? fresh.variants : [];
+      const found = variants.find((variant: any) => String(variant?.variant_id || "") === tajinVariantId);
+      if (!found) throw new Error("No se pudo verificar la variante del insumo Tajín.");
+      return { item: fresh, variant: found };
+    })(),
+    findVariant("CAmarillo botella", "10014"),
+    findVariant("CAmarillo 1/2", "10016"),
+  ]);
+  if (!Boolean(fullComposite.item?.is_composite) || !Boolean(halfComposite.item?.is_composite)) {
+    throw new Error("Una de las presentaciones de CAmarillo no está configurada como producto compuesto. No actualicé sus recetas.");
+  }
+
+  const makeComponents = (liquorVariantId: string) => [
+    { variant_id: String(water.variant.variant_id), quantity: 1 },
+    { variant_id: liquorVariantId, quantity: 1 },
+    { variant_id: String(lemon.variant.variant_id), quantity: 1 },
+    { variant_id: tajinVariantId, quantity: 1 },
+  ];
+  const targetRecipes = [
+    { ...fullComposite, components: makeComponents(String(fullLiquor.variant.variant_id)) },
+    { ...halfComposite, components: makeComponents(String(halfLiquor.variant.variant_id)) },
+  ];
+
+  const updatedRecipes: string[] = [];
+  for (const recipe of targetRecipes) {
+    const current = Array.isArray(recipe.item?.components) ? recipe.item.components : [];
+    const wanted = recipe.components;
+    const normalizeComponents = (components: any[]) => components
+      .map((component: any) => ({ variant_id: String(component?.variant_id || ""), quantity: Number(component?.quantity) }))
+      .sort((a: any, b: any) => a.variant_id.localeCompare(b.variant_id));
+    if (JSON.stringify(normalizeComponents(current)) === JSON.stringify(normalizeComponents(wanted))) continue;
+
+    await updateCompositeRecipeComponentsSafely(token, recipe.item, wanted);
+    updatedRecipes.push(String(recipe.item.item_name));
+  }
+
+  return {
+    ok: true,
+    tajin: { item_id: tajinItemId, variant_id: tajinVariantId, name: "Tajín", purchase_cost: 1000, cost_basis: "unit", track_stock: false, available_for_sale: false },
+    recipes_updated: updatedRecipes,
+    recipes_verified: ["CAmarillo botella", "CAmarillo 1/2"],
+    inventory_adjusted: 0,
+  };
 }
 
 async function setPurchasePackSize(payload: any) {
@@ -659,7 +922,7 @@ async function getCostDerivations(sourceVariantIds: string[] = []) {
 
 async function getLatestCompletedPurchaseLine(variantId: string, excludePurchaseId = "") {
   const purchases = await supabaseRequest(
-    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_date,created_at&status=eq.completed&order=purchase_date.desc,created_at.desc,id.desc&limit=1000",
+    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_date,created_at&status=eq.completed&deleted_at=is.null&order=purchase_date.desc,created_at.desc,id.desc&limit=1000",
     { method: "GET" },
   );
   if (!Array.isArray(purchases) || !purchases.length) return null;
@@ -836,11 +1099,50 @@ async function refreshDerivedInsumoCosts(token: string, sourceVariantIds: string
   return changed;
 }
 
+async function assertPurchaseDateOnOrAfterFifoCutoff(purchaseDate: string) {
+  const rows = await supabaseRequest(
+    "/rest/v1/avohouse_inventory_fifo_config?select=effective_date&id=eq.1&limit=1",
+    { method: "GET" },
+  );
+  const cutoff = Array.isArray(rows) && rows[0] ? String(rows[0].effective_date || "") : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
+    throw new Error("No está configurada la fecha de corte del inventario FIFO.");
+  }
+  if (purchaseDate < cutoff) {
+    throw new Error("La factura es anterior al corte configurado (" + cutoff + "). Solo puede utilizarse como referencia histórica de costos; no se registra como compra nueva ni aumenta existencias.");
+  }
+  return cutoff;
+}
+
+async function createFifoPurchaseLayer(purchaseId: string, lineNumber: number) {
+  const result = await supabaseRpc("avohouse_inventory_fifo_add_purchase_layer", {
+    p_purchase_id: purchaseId,
+    p_line_number: lineNumber,
+  });
+  const data = Array.isArray(result) ? result[0] : result;
+  if (!data || data.ok !== true) {
+    throw new Error("Supabase no confirmó la capa FIFO de la línea " + lineNumber + ".");
+  }
+  return data;
+}
+
+async function assertPurchaseHasNoFifoLayers(purchaseId: string) {
+  const rows = await supabaseRequest(
+    "/rest/v1/avohouse_inventory_fifo_layers?select=id&source_purchase_id=eq." +
+      encodeURIComponent(purchaseId) + "&limit=1",
+    { method: "GET" },
+  );
+  if (Array.isArray(rows) && rows.length) {
+    throw new Error("Esta compra ya tiene capas FIFO asociadas. Para proteger los consumos y evitar alterar su costo histórico, no se puede editar ni eliminar desde el historial; requiere un ajuste de inventario conciliado.");
+  }
+}
+
 async function registerPurchase(token: string, userId: string, payload: any) {
   const rawLines = Array.isArray(payload?.lines) ? payload.lines : [];
   if (!rawLines.length) throw new Error("La compra debe tener al menos un producto.");
   if (rawLines.length > 50) throw new Error("La compra no puede superar 50 productos.");
   const purchaseDate = typeof payload?.purchase_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.purchase_date) ? payload.purchase_date : new Date().toISOString().slice(0, 10);
+  await assertPurchaseDateOnOrAfterFifoCutoff(purchaseDate);
   const notesRaw = typeof payload?.notes === "string" ? payload.notes.trim() : "";
   const notes = notesRaw ? notesRaw.slice(0, 1000) : null;
 
@@ -865,7 +1167,7 @@ async function registerPurchase(token: string, userId: string, payload: any) {
     seen.add(line.variant_id);
   }
 
-  const { preparedNew, storeAndStock, deltas } = await preparePurchaseLinesForDelta(token, normalized, []);
+  const { preparedNew } = await preparePurchaseLinesForDelta(token, normalized, []);
   const totalUnits = preparedNew.reduce((sum, line) => sum + Number(line.units_received), 0);
   const totalValue = preparedNew.reduce((sum, line) => sum + Number(line.line_total), 0);
   const purchase = await createPurchaseRecord(userId, purchaseDate, notes, preparedNew, totalUnits, totalValue, "inventory");
@@ -888,8 +1190,9 @@ async function registerPurchase(token: string, userId: string, payload: any) {
       units_received: line.units_received,
       previous_purchase_cost: line.previous_purchase_cost,
       cost_only: false,
-      stock_before: line.affectsInventory ? Number(line.stock_before ?? 0) : null,
-      stock_after: line.affectsInventory ? Number(line.stock_after ?? 0) : null,
+      stock_before: line.affectsInventory ? line.stock_before : null,
+      stock_after: line.affectsInventory ? line.stock_after : null,
+      inventory_sync_pending: Boolean(line.affectsInventory),
     }));
     await supabaseRequest("/rest/v1/avohouse_inventory_purchase_lines", {
       method: "POST",
@@ -897,7 +1200,7 @@ async function registerPurchase(token: string, userId: string, payload: any) {
       body: JSON.stringify(lineRows),
     });
 
-    const inventoryChanges = await applyPurchaseInventoryDelta(token, deltas, storeAndStock);
+    const inventorySync = await syncPendingPurchaseInventory(token, purchase.id, lineRows);
 
     await patchPurchase(purchase.id, {
       status: "completed",
@@ -911,8 +1214,6 @@ async function registerPurchase(token: string, userId: string, payload: any) {
     let purchaseCostUpdates: any[] = [];
     let derivedUpdates: any[] = [];
 
-    // Once the purchase and any inventory movements are committed, a later cost-sync
-    // failure must not make the invoice appear unregistered or invite a duplicate retry.
     try {
       purchaseCostUpdates = await refreshCurrentPurchaseCosts(token, affectedVariantIds);
     } catch (error) {
@@ -936,7 +1237,11 @@ async function registerPurchase(token: string, userId: string, payload: any) {
       line_count: preparedNew.length,
       total_units: totalUnits,
       total_value: totalValue,
-      inventory_adjusted: inventoryChanges.size,
+      inventory_adjusted: Number(inventorySync.applied || 0) + Number(inventorySync.alreadyApplied || 0),
+      inventory_movements_enabled: PURCHASE_INVENTORY_MOVEMENTS_ENABLED,
+      fifo_layers_created: Number(inventorySync.layersCreated || 0),
+      fifo_layers_already_present: Number(inventorySync.layersAlreadyPresent || 0),
+      inventory_skipped_nonstock: Number(inventorySync.skippedNonStock || 0),
       purchase_costs_updated: purchaseCostUpdates.length,
       derived_costs_updated: derivedUpdates.length,
       warnings,
@@ -949,10 +1254,9 @@ async function registerPurchase(token: string, userId: string, payload: any) {
   }
 }
 
-
 async function getPurchaseForAdmin(purchaseId: string) {
   const rows = await supabaseRequest(
-    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_number,purchase_date,purchase_type,status,line_count,total_units,total_value,notes,created_at,completed_at&id=eq." + encodeURIComponent(purchaseId) + "&limit=1",
+    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_number,purchase_date,purchase_type,status,line_count,total_units,total_value,notes,created_at,completed_at,deleted_at&id=eq." + encodeURIComponent(purchaseId) + "&deleted_at=is.null&limit=1",
     { method: "GET" },
   );
   if (!Array.isArray(rows) || !rows[0]) throw new Error("No se encontró la compra.");
@@ -969,15 +1273,29 @@ async function getPurchaseLinesForAdmin(purchaseId: string) {
 
 async function syncPendingPurchaseInventory(token: string, purchaseId: string, lines: any[]) {
   const pending = lines.filter((line: any) => Boolean(line.inventory_sync_pending));
-  if (!pending.length) return { applied: 0, alreadyApplied: 0, skippedNonStock: 0 };
+  if (!pending.length) {
+    return { applied: 0, alreadyApplied: 0, skippedNonStock: 0, deferred: 0, layersCreated: 0, layersAlreadyPresent: 0 };
+  }
+  if (!PURCHASE_INVENTORY_MOVEMENTS_ENABLED) {
+    throw new Error("Los movimientos de inventario de compras están deshabilitados; no se limpiarán pendientes.");
+  }
+
+  const purchaseRows = await supabaseRequest(
+    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_date,purchase_type,deleted_at&id=eq." + encodeURIComponent(purchaseId) + "&limit=1",
+    { method: "GET" },
+  );
+  const purchase = Array.isArray(purchaseRows) ? purchaseRows[0] : null;
+  if (!purchase || purchase.deleted_at) throw new Error("No se encontró la compra pendiente o fue anulada.");
+  await assertPurchaseDateOnOrAfterFifoCutoff(String(purchase.purchase_date || ""));
 
   const itemIds = [...new Set(pending.map((line: any) => String(line.item_id || "")).filter(Boolean))];
   const itemRows = await supabaseRequest(
-    "/rest/v1/loyverse_items?select=id,item_name,track_stock&id=in.(" + encodeURIComponent(itemIds.join(",")) + ")",
+    "/rest/v1/loyverse_items?select=id,item_name,track_stock,is_composite&id=in.(" + encodeURIComponent(itemIds.join(",")) + ")",
     { method: "GET" },
   );
   const items = new Map((Array.isArray(itemRows) ? itemRows : []).map((item: any) => [String(item.id), item]));
   let applied = 0, alreadyApplied = 0, skippedNonStock = 0;
+  let layersCreated = 0, layersAlreadyPresent = 0;
 
   for (const line of pending) {
     const lineNumber = Number(line.line_number);
@@ -993,7 +1311,7 @@ async function syncPendingPurchaseInventory(token: string, purchaseId: string, l
 
     const item = items.get(String(line.item_id || ""));
     if (!item) throw new Error("No se encontró el producto de la línea " + lineNumber + " en el catálogo local.");
-    if (!Boolean(item.track_stock)) {
+    if (!Boolean(item.track_stock) || Boolean(item.is_composite)) {
       await supabaseRequest(
         "/rest/v1/avohouse_inventory_purchase_lines?purchase_id=eq." + encodeURIComponent(purchaseId) + "&line_number=eq." + encodeURIComponent(String(lineNumber)),
         { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ inventory_sync_pending: false, stock_before: null, stock_after: null }) },
@@ -1013,7 +1331,7 @@ async function syncPendingPurchaseInventory(token: string, purchaseId: string, l
     const storeId = String(store?.store_id || "");
     if (!storeId) throw new Error(String(item.item_name || "El producto") + " no tiene una tienda configurada en Loyverse.");
     const levels = Array.isArray(inventoryBody?.inventory_levels) ? inventoryBody.inventory_levels : [];
-    const level = levels.find((entry: any) => String(entry?.store_id || "") === storeId) || levels[0] || null;
+    const level = levels.find((entry: any) => String(entry?.store_id || "") === storeId) || null;
     const currentStock = level ? Number(level.in_stock ?? 0) : 0;
     if (!Number.isFinite(currentStock)) throw new Error("No se pudo determinar el stock actual de " + String(item.item_name || variantId) + ".");
 
@@ -1035,6 +1353,7 @@ async function syncPendingPurchaseInventory(token: string, purchaseId: string, l
       applied++;
     } else if (Math.abs(currentStock - after) < 0.000001) {
       alreadyApplied++;
+      if (level) await mirrorEditedInventory([level]);
     } else {
       throw new Error(
         "No se aplicó dos veces el movimiento de " + String(item.item_name || variantId) +
@@ -1043,22 +1362,27 @@ async function syncPendingPurchaseInventory(token: string, purchaseId: string, l
       );
     }
 
+    const fifoLayer = await createFifoPurchaseLayer(purchaseId, lineNumber);
+    if (fifoLayer.created) layersCreated++;
+    else if (!fifoLayer.skipped) layersAlreadyPresent++;
+
     await supabaseRequest(
       "/rest/v1/avohouse_inventory_purchase_lines?purchase_id=eq." + encodeURIComponent(purchaseId) + "&line_number=eq." + encodeURIComponent(String(lineNumber)),
       { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ inventory_sync_pending: false }) },
     );
   }
-  return { applied, alreadyApplied, skippedNonStock };
+  return { applied, alreadyApplied, skippedNonStock, layersCreated, layersAlreadyPresent };
 }
 
 async function syncAllPendingPurchaseInventory(token: string) {
   const purchases = await supabaseRequest(
-    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_number,purchase_date,created_at,notes&status=eq.completed&order=purchase_date.asc,created_at.asc&limit=1000",
+    "/rest/v1/avohouse_inventory_purchases?select=id,purchase_number,purchase_date,created_at,notes&status=in.(completed,failed)&deleted_at=is.null&order=purchase_date.asc,created_at.asc&limit=1000",
     { method: "GET" },
   );
   if (!Array.isArray(purchases)) throw new Error("No se pudo cargar el historial de compras para sincronizar inventario.");
 
   let purchasesProcessed = 0, inventoryApplied = 0, inventoryAlreadyApplied = 0, inventorySkippedNonstock = 0;
+  let fifoLayersCreated = 0, fifoLayersAlreadyPresent = 0;
   const affectedVariantIds = new Set<string>();
   const sourceVariantIds = new Set<string>();
   const failures: string[] = [];
@@ -1075,6 +1399,8 @@ async function syncAllPendingPurchaseInventory(token: string) {
       inventoryApplied += Number(result.applied || 0);
       inventoryAlreadyApplied += Number(result.alreadyApplied || 0);
       inventorySkippedNonstock += Number(result.skippedNonStock || 0);
+      fifoLayersCreated += Number(result.layersCreated || 0);
+      fifoLayersAlreadyPresent += Number(result.layersAlreadyPresent || 0);
 
       for (const line of lines) {
         const variantId = String(line.variant_id || "");
@@ -1086,7 +1412,11 @@ async function syncAllPendingPurchaseInventory(token: string) {
           sourceVariantIds.add(variantId);
         }
       }
-      await patchPurchase(purchaseId, { error_message: null, updated_at: new Date().toISOString() });
+      await patchPurchase(purchaseId, {
+        status: "completed",
+        error_message: null,
+        updated_at: new Date().toISOString(),
+      });
     } catch (error) {
       failures.push("Compra #" + String(purchase.purchase_number || purchaseId) + ": " + cleanError(error));
       if (failures.length >= 10) break;
@@ -1102,10 +1432,13 @@ async function syncAllPendingPurchaseInventory(token: string) {
 
   return {
     ok: failures.length === 0,
+    inventory_movements_enabled: PURCHASE_INVENTORY_MOVEMENTS_ENABLED,
     purchases_processed: purchasesProcessed,
     inventory_applied: inventoryApplied,
     inventory_already_applied: inventoryAlreadyApplied,
     inventory_skipped_nonstock: inventorySkippedNonstock,
+    fifo_layers_created: fifoLayersCreated,
+    fifo_layers_already_present: fifoLayersAlreadyPresent,
     purchase_costs_updated: purchaseCostUpdates.length,
     derived_costs_updated: derivedUpdates.length,
     failures,
@@ -1133,6 +1466,8 @@ async function refreshPurchaseCostsForAdmin(token: string, payload: any) {
     ok: true,
     purchase_id: purchaseId,
     purchase_number: purchase.purchase_number,
+    inventory_movements_enabled: PURCHASE_INVENTORY_MOVEMENTS_ENABLED,
+    deferred_inventory_lines: inventorySync.deferred || 0,
     inventory_synced: inventorySync.applied,
     inventory_already_applied: inventorySync.alreadyApplied,
     inventory_skipped_nonstock: inventorySync.skippedNonStock,
@@ -1178,7 +1513,7 @@ async function preparePurchaseLinesForDelta(token: string, normalized: any[], ol
   ])];
 
   const catalogVariants = await supabaseRequest(
-    "/rest/v1/loyverse_item_variants?select=variant_id,item_id,sku,purchase_cost,purchase_presentation_content_ml&variant_id=in.(" + encodeURIComponent(variantIds.join(",")) + ")",
+    "/rest/v1/loyverse_item_variants?select=variant_id,item_id,sku,purchase_cost,purchase_presentation_content_ml,purchase_cost_basis&variant_id=in.(" + encodeURIComponent(variantIds.join(",")) + ")",
     { method: "GET" },
   );
   if (!Array.isArray(catalogVariants) || catalogVariants.length !== variantIds.length) {
@@ -1220,7 +1555,7 @@ async function preparePurchaseLinesForDelta(token: string, normalized: any[], ol
     const v = variantMap.get(String(line.variant_id));
     const item = v ? itemMap.get(String(v.item_id)) : null;
     const categoryName = String(categoryMap.get(String(item?.category_id || "")) || "").trim().toLowerCase();
-    const isInsumo = categoryName === "insumos";
+    const isInsumo = categoryName === "insumos" && String(v?.purchase_cost_basis || "ml").trim().toLowerCase() !== "unit";
 
     if (isInsumo) {
       const configuredContent = Number(v?.purchase_presentation_content_ml);
@@ -1338,6 +1673,9 @@ async function preparePurchaseLinesForDelta(token: string, normalized: any[], ol
 }
 
 async function applyPurchaseInventoryDelta(token: string, deltas: Map<string, number>, storeAndStock: Map<string, any>) {
+  if (!PURCHASE_INVENTORY_MOVEMENTS_ENABLED) {
+    throw new Error("Los movimientos de inventario de compras están deshabilitados.");
+  }
   const changed = [...deltas.entries()].filter(([, delta]) => Number(delta) !== 0);
   if (!changed.length) return new Map<string, any>();
 
@@ -1364,11 +1702,15 @@ async function applyPurchaseInventoryDelta(token: string, deltas: Map<string, nu
   for (const x of updates) {
     const verifyBody = await loyverseGet(token, "/inventory?variant_ids=" + encodeURIComponent(x.variant_id) + "&limit=250");
     const levels = Array.isArray(verifyBody?.inventory_levels) ? verifyBody.inventory_levels : [];
-    const verified = levels.find((v: any) => String(v?.store_id || "") === x.store_id) || levels[0] || null;
-    const verifiedStock = Number(verified?.in_stock);
-    if (!Number.isFinite(verifiedStock) || verifiedStock !== Number(x.stock_after)) {
-      throw new Error("La verificación del stock actualizado no coincidió.");
+    const verified = levels.find((v: any) => String(v?.store_id || "") === x.store_id) || null;
+    if (!verified) {
+      throw new Error("Loyverse no devolvió el nivel de inventario de la tienda para " + x.variant_id + ".");
     }
+    const verifiedStock = Number(verified.in_stock);
+    if (!Number.isFinite(verifiedStock) || verifiedStock !== Number(x.stock_after)) {
+      throw new Error("La verificación del stock actualizado no coincidió para " + x.variant_id + ".");
+    }
+    await mirrorEditedInventory([verified]);
   }
 
   return new Map(updates.map((x) => [x.variant_id, x]));
@@ -1400,13 +1742,17 @@ async function updatePurchase(token:string,userId:string,payload:any){
   const purchaseId=requiredString(payload?.purchase_id,"purchase_id");
   const purchase=await getPurchaseForAdmin(purchaseId);
   if(purchase.status!=="completed")throw new Error("Solo se pueden modificar compras completadas.");
+  await assertPurchaseDateOnOrAfterFifoCutoff(String(purchase.purchase_date));
+  await assertPurchaseHasNoFifoLayers(purchaseId);
   const oldLines=await getPurchaseLinesForAdmin(purchaseId);
   const normalized=await normalizePurchaseLines(payload?.lines);
   const {preparedNew,storeAndStock,deltas,insumoUpdates}=await preparePurchaseLinesForDelta(token,normalized,oldLines);
   const totalUnits=preparedNew.reduce((sum,line)=>sum+Number(line.units_received),0);
   const totalValue=preparedNew.reduce((sum,line)=>sum+Number(line.line_total),0);
   const newVariantIds=new Set(preparedNew.map(line=>String(line.variant_id)));
-  const inventoryChanges=await applyPurchaseInventoryDelta(token,deltas,storeAndStock);
+  const inventoryChanges=PURCHASE_INVENTORY_MOVEMENTS_ENABLED
+    ? await applyPurchaseInventoryDelta(token,deltas,storeAndStock)
+    : new Map<string, any>();
   try{
     await supabaseRequest("/rest/v1/avohouse_inventory_purchase_lines?purchase_id=eq."+encodeURIComponent(purchaseId),{method:"DELETE"});
     const lineRows=preparedNew.map((line,index)=>{
@@ -1416,7 +1762,7 @@ async function updatePurchase(token:string,userId:string,payload:any){
         purchase_id:purchaseId,line_number:index+1,variant_id:line.variant_id,item_id:line.item_id,product_name:line.product_name,sku:line.sku,
         pack_size:line.pack_size,presentation_quantity:line.presentation_quantity,presentation_content_ml:line.presentation_content_ml,
         purchase_unit:line.purchase_unit,purchase_total_value:line.purchase_total_value,unit_cost:line.unit_cost,line_total:line.line_total,
-        units_received:line.units_received,stock_before:line.affectsInventory?stockBefore:null,stock_after:line.affectsInventory?stockBefore+delta:null,
+        units_received:line.units_received,stock_before:null,stock_after:null,inventory_sync_pending:false,
         previous_purchase_cost:line.previous_purchase_cost,cost_only:false
       };
     });
@@ -1431,7 +1777,7 @@ async function updatePurchase(token:string,userId:string,payload:any){
       ...preparedNew.filter((line:any)=>!line.isInsumo).map((line:any)=>String(line.variant_id))
     ])];
     await refreshDerivedInsumoCosts(token,sourceIds);
-    return{ok:true,purchase_id:purchaseId,purchase_number:purchase.purchase_number,purchase_date:purchaseDate,line_count:preparedNew.length,total_units:totalUnits,total_value:totalValue,updated_at:new Date().toISOString()};
+    return{ok:true,purchase_id:purchaseId,purchase_number:purchase.purchase_number,purchase_date:purchaseDate,line_count:preparedNew.length,total_units:totalUnits,total_value:totalValue,inventory_adjusted:inventoryChanges.size,inventory_movements_enabled:PURCHASE_INVENTORY_MOVEMENTS_ENABLED,updated_at:new Date().toISOString()};
   }catch(error){throw error;}
 }
 
@@ -1439,17 +1785,22 @@ async function deletePurchase(token:string,userId:string,payload:any){
   const purchaseId=requiredString(payload?.purchase_id,"purchase_id");
   const purchase=await getPurchaseForAdmin(purchaseId);
   if(purchase.status!=="completed")throw new Error("La compra ya no está activa.");
+  await assertPurchaseDateOnOrAfterFifoCutoff(String(purchase.purchase_date));
+  await assertPurchaseHasNoFifoLayers(purchaseId);
   const oldLines=await getPurchaseLinesForAdmin(purchaseId);
   if(!oldLines.length)throw new Error("La compra no tiene líneas para revertir.");
   const {deltas,storeAndStock}=await preparePurchaseLinesForDelta(token,[],oldLines);
-  const inventoryChanges=await applyPurchaseInventoryDelta(token,deltas,storeAndStock);
+  const inventoryChanges=PURCHASE_INVENTORY_MOVEMENTS_ENABLED
+    ? await applyPurchaseInventoryDelta(token,deltas,storeAndStock)
+    : new Map<string, any>();
   try{
-    await patchPurchase(purchaseId,{status:"cancelled",deleted_at:new Date().toISOString(),deleted_by:userId,updated_at:new Date().toISOString(),updated_by:userId,error_message:null});
+    // El CHECK de estados solo permite processing/completed/failed; se usa borrado lógico.
+    await patchPurchase(purchaseId,{deleted_at:new Date().toISOString(),deleted_by:userId,updated_at:new Date().toISOString(),updated_by:userId,error_message:null});
     const affectedVariantIds=[...new Set(oldLines.map((line:any)=>String(line.variant_id)).filter(Boolean))];
     await refreshCurrentPurchaseCosts(token,affectedVariantIds);
     const sourceIds=[...new Set(oldLines.filter((line:any)=>Number(line?.presentation_content_ml||0)<=0&&String(line?.purchase_unit||"").toUpperCase()!=="PRESENTACIÓN").map((line:any)=>String(line.variant_id)))];
     const derivedUpdates=await refreshDerivedInsumoCosts(token,sourceIds);
-    return{ok:true,purchase_id:purchaseId,purchase_number:purchase.purchase_number,status:"cancelled",inventory_adjusted:inventoryChanges.size,derived_costs_updated:derivedUpdates.length,deleted_at:new Date().toISOString()};
+    return{ok:true,purchase_id:purchaseId,purchase_number:purchase.purchase_number,status:"deleted",inventory_adjusted:inventoryChanges.size,derived_costs_updated:derivedUpdates.length,deleted_at:new Date().toISOString()};
   }catch(error){throw error;}
 }
 
@@ -1507,6 +1858,7 @@ async function registerInsumoPurchase(token: string, userId: string, payload: an
   if (!rawLines.length) throw new Error("La compra de insumos debe tener al menos un producto.");
   if (rawLines.length > 50) throw new Error("La compra no puede superar 50 productos.");
   const purchaseDate = typeof payload?.purchase_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.purchase_date) ? payload.purchase_date : new Date().toISOString().slice(0,10);
+  await assertPurchaseDateOnOrAfterFifoCutoff(purchaseDate);
   const notesRaw = typeof payload?.notes === "string" ? payload.notes.trim() : "";
   const notes = notesRaw ? notesRaw.slice(0,1000) : null;
   const normalized = rawLines.map((line:any,index:number)=>{
@@ -1543,6 +1895,8 @@ async function registerInsumoPurchase(token: string, userId: string, payload: an
 
 
 async function updateInsumoPurchase(token: string, userId: string, payload: any, purchase: any, oldLines: any[]) {
+  await assertPurchaseDateOnOrAfterFifoCutoff(String(purchase.purchase_date));
+
   const rawLines=Array.isArray(payload?.lines)?payload.lines:[];
   if(!rawLines.length) throw new Error("La compra de insumos debe tener al menos un producto.");
   if(rawLines.length>50) throw new Error("La compra no puede superar 50 productos.");
@@ -1580,12 +1934,14 @@ async function updateInsumoPurchase(token: string, userId: string, payload: any,
 }
 
 async function deleteInsumoPurchase(token: string, userId: string, purchase: any, oldLines: any[]) {
+  await assertPurchaseDateOnOrAfterFifoCutoff(String(purchase.purchase_date));
+
   if (purchase.status !== "completed") throw new Error("La compra ya no está activa.");
   if (!oldLines.length) throw new Error("La compra no tiene líneas para revertir.");
 
   const affectedVariantIds = [...new Set(oldLines.map((line: any) => String(line.variant_id)).filter(Boolean))];
+  // Borrado lógico: los estados físicos permitidos por la tabla no incluyen "cancelled".
   await patchPurchase(purchase.id, {
-    status: "cancelled",
     deleted_at: new Date().toISOString(),
     deleted_by: userId,
     updated_at: new Date().toISOString(),
@@ -1598,7 +1954,7 @@ async function deleteInsumoPurchase(token: string, userId: string, purchase: any
     purchase_id: purchase.id,
     purchase_number: purchase.purchase_number,
     purchase_type: "insumo",
-    status: "cancelled",
+    status: "deleted",
     inventory_adjusted: 0,
     purchase_costs_updated: purchaseCostUpdates.length,
     deleted_at: new Date().toISOString(),
@@ -1838,6 +2194,10 @@ Deno.serve(async (req: Request) => {
 
     if (action === "create_item") {
       return json(await createCatalogItem(token, body));
+    }
+
+    if (action === "configure_amarillo_tajin") {
+      return json(await configureAmarilloTajin(token));
     }
 
     if (action === "get_edit") {
