@@ -551,10 +551,10 @@ function renderPurchaseHistory(rows,mode='recent'){const list=$('purchaseHistory
 async function syncAllPendingInventory(){
   const button=$('syncPendingInventoryBtn');
   if(!button)return;
-  if(!confirm('La sincronización de existencias está pausada. No se modificarán cantidades de inventario. Solo se recalcularán costos y se limpiarán indicadores de movimientos pendientes para que no se apliquen por accidente. ¿Continuar?'))return;
+  if(!confirm('Se revisarán las compras con movimientos pendientes, se confirmará el stock en Loyverse y se crearán o verificarán sus capas FIFO. Si el stock ya se aplicó, no se volverá a incrementar. ¿Continuar?'))return;
   const oldLabel=button.textContent;
   button.disabled=true;button.textContent='SINCRONIZANDO…';
-  $('purchaseHistorySummary').textContent='Recalculando costos; no se modificarán existencias…';
+  $('purchaseHistorySummary').textContent='Verificando existencias y capas FIFO pendientes…';
   try{
     const{data,error}=await db.functions.invoke('loyverse-catalog-admin',{body:{action:'sync_all_pending_purchase_inventory'}});
     if(error)throw error;
@@ -564,9 +564,7 @@ async function syncAllPendingInventory(){
       throw new Error((data.error||'La sincronización terminó con incidencias.')+detail);
     }
     await Promise.all([loadInventory(),loadPurchaseHistory()]);
-    showNotice(data.inventory_movements_enabled===false
-      ? 'Conciliación completada. No se modificó el inventario. Compras revisadas: '+Number(data.purchases_processed||0)+'. Costos actualizados: '+Number(data.purchase_costs_updated||0)+'. Insumos derivados: '+Number(data.derived_costs_updated||0)+'. Ajusta las existencias manualmente cuando termines.'
-      : 'Inventario sincronizado. Compras procesadas: '+Number(data.purchases_processed||0)+'. Movimientos aplicados: '+Number(data.inventory_applied||0)+'. Ya aplicados: '+Number(data.inventory_already_applied||0)+'. Sin control de inventario: '+Number(data.inventory_skipped_nonstock||0)+'. Costos actualizados: '+Number(data.purchase_costs_updated||0)+'. Insumos derivados: '+Number(data.derived_costs_updated||0)+'.',false);
+    showNotice('Compras revisadas: '+Number(data.purchases_processed||0)+'. Movimientos aplicados en Loyverse: '+Number(data.inventory_applied||0)+'. Ya aplicados (sin duplicar): '+Number(data.inventory_already_applied||0)+'. Capas FIFO creadas: '+Number(data.fifo_layers_created||0)+'. Capas ya existentes: '+Number(data.fifo_layers_already_present||0)+'. Líneas sin control de inventario: '+Number(data.inventory_skipped_nonstock||0)+'. Costos actualizados: '+Number(data.purchase_costs_updated||0)+'. Insumos derivados: '+Number(data.derived_costs_updated||0)+'.',false);
   }catch(error){
     $('purchaseHistorySummary').textContent='La sincronización encontró una incidencia. Revisa el aviso y vuelve a intentarlo solo después de revisar el movimiento señalado.';
     showNotice(error?.message||'No se pudieron aplicar los movimientos pendientes.',true);
@@ -1661,7 +1659,7 @@ async function savePurchase(){
   if(lines.some(x=>x.isInsumo&&(!Number.isFinite(x.presentationContentMl)||x.presentationContentMl<=0))){$('purchaseNotice').textContent='Todos los insumos deben tener contenido de presentación configurado.';$('purchaseNotice').className='notice show error';return}
   if(lines.some(x=>!Number.isFinite(x.purchaseTotalValue)||x.purchaseTotalValue<=0)){$('purchaseNotice').textContent='Indica el Valor total de todas las líneas.';$('purchaseNotice').className='notice show error';return}
   if(lines.some((x,i)=>lines.findIndex(y=>y.variantId===x.variantId)!==i)){$('purchaseNotice').textContent='No repitas un mismo producto dentro de la compra.';$('purchaseNotice').className='notice show error';return}
-  if(!confirm('Se registrará la compra completa. Solo los durante esta fase las cantidades de las facturas no modificarán el inventario; la compra registrará costos y luego ajustarás el stock manualmente al finalizar. ¿Deseas continuar?'))return;
+  if(!confirm('Se registrará la compra. Los productos con control de inventario aumentarán existencias en Loyverse y crearán su capa FIFO en Supabase. Los productos sin control de inventario solo actualizarán su costo de referencia. ¿Deseas continuar?'))return;
   const btn=$('purchaseSave');btn.disabled=true;$('purchaseCancel').disabled=true;$('purchaseAddLine').disabled=true;$('purchaseNotice').className='notice show';$('purchaseNotice').textContent='Registrando compra…';
   try{
     const body={action:'register_purchase',purchase_date:$('purchaseDate').value,notes:$('purchaseNotes').value.trim(),lines:lines.map(x=>({variant_id:x.variantId,quantity:x.quantity,pack_size:x.pack,presentation_content_ml:x.presentationContentMl,purchase_total_value:x.purchaseTotalValue}))};
