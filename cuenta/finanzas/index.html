@@ -211,8 +211,8 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
         <div id="dashboardRecent" class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>
       </div>
       <div class="card">
-        <div class="section-heading"><div><h2>Obligaciones próximas</h2><p>Compromisos pendientes de pago o cobro.</p></div><button class="secondary" type="button" data-tab-link="obligations">Ver pendientes</button></div>
-        <div id="dashboardObligations" class="empty-state"><strong>No hay obligaciones registradas</strong>Las cuentas pendientes se incorporarán cuando se analice cada soporte o se informe un movimiento.</div>
+        <div class="section-heading"><div><h2>Obligaciones próximas</h2><p>Compromisos pendientes de pago o cobro y gastos recurrentes previstos.</p></div><div class="section-heading-actions"><button class="secondary" type="button" data-tab-link="obligations">Ver pendientes</button><button class="secondary" type="button" data-tab-link="recurring">Programados</button></div></div>
+        <div id="dashboardObligations" class="empty-state"><strong>No hay obligaciones registradas</strong>Los compromisos pendientes y los gastos programados activos aparecerán aquí.</div>
       </div>
     </section>
 
@@ -443,7 +443,7 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
 
     <section class="tab-panel" data-panel="recurring">
       <div class="card">
-        <div class="section-heading"><div><h2>Movimientos programados</h2><p>Plantillas para pagos o cobros recurrentes. Se guardan como referencia; no generan movimientos ni correos automáticamente.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="recurringForm">+ Nueva plantilla</button></div>
+        <div class="section-heading"><div><h2>Movimientos programados</h2><p>Los gastos recurrentes activos aparecen en Obligaciones próximas y generan avisos el día anterior y el día previsto, desde las 8:00 a. m. (Colombia). No registran pagos automáticamente.</p></div><button class="primary" type="button" data-action="toggle-form" data-form="recurringForm">+ Nueva plantilla</button></div>
         <div id="recurringForm" class="form-panel hidden">
           <h3>Movimiento recurrente</h3>
           <form id="financeRecurringForm">
@@ -452,8 +452,8 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
               <div><label for="recurringType">Tipo</label><select id="recurringType"><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="transfer">Transferencia</option></select></div>
               <div><label for="recurringAmount">Valor estimado (COP)</label><input id="recurringAmount" type="number" min="0" step="0.01" value="0" required></div>
               <div><label for="recurringFrequency">Frecuencia</label><select id="recurringFrequency"><option value="weekly">Semanal</option><option value="monthly" selected>Mensual</option><option value="quarterly">Trimestral</option><option value="annual">Anual</option></select></div>
-              <div><label for="recurringStart">Fecha de inicio</label><input id="recurringStart" type="date" required></div>
-              <div><label for="recurringNext">Próxima fecha prevista</label><input id="recurringNext" type="date"></div>
+              <div><label for="recurringStart">Fecha de inicio / día habitual</label><input id="recurringStart" type="date" required></div>
+              <div><label for="recurringNext">Próxima fecha prevista (opcional)</label><input id="recurringNext" type="date"></div>
               <div><label for="recurringAccount">Cuenta asociada</label><select id="recurringAccount"></select></div>
               <div><label for="recurringCategory">Categoría</label><select id="recurringCategory"></select></div>
               <div class="wide"><label for="recurringNotes">Observaciones</label><textarea id="recurringNotes" maxlength="1000"></textarea></div>
@@ -462,7 +462,7 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
           </form>
         </div>
         <div class="table-wrap"><table><thead><tr><th>Concepto</th><th>Tipo</th><th>Frecuencia</th><th>Próxima fecha</th><th class="numeric">Valor estimado</th><th>Estado</th><th></th></tr></thead><tbody id="recurringTable"></tbody></table></div>
-        <div id="recurringEmpty" class="empty-state"><strong>No hay movimientos programados</strong>Las plantillas no se ejecutarán solas; cualquier registro se confirma cuando lo indiques.</div>
+        <div id="recurringEmpty" class="empty-state"><strong>No hay movimientos programados</strong>Agrega los compromisos recurrentes. El gasto no se contabiliza hasta registrar el pago real.</div>
       </div>
     </section>
 
@@ -607,8 +607,11 @@ function renderDashboard(){
  $('dashboardAccounts').innerHTML=active.length?'<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="numeric">Saldo actual</th></tr></thead><tbody>'+active.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.institution||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td class="numeric amount-cell">'+money(a.current_balance)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>';
  const recent=state.transactions.filter(t=>t.status==='confirmed').slice(0,6);
  $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
- const due=[...state.payables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por pagar',_name:x.party_name})),...state.receivables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por cobrar',_name:x.party_name}))].sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999'))).slice(0,5);
- $('dashboardObligations').innerHTML=due.length?'<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Tercero</th><th>Vencimiento</th><th class="numeric">Pendiente</th></tr></thead><tbody>'+due.map(x=>'<tr><td>'+x._kind+'</td><td>'+escapeHtml(x._name)+'</td><td>'+dateText(x.due_date)+'</td><td class="numeric amount-cell">'+money(x.outstanding_amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay obligaciones registradas</strong>Las cuentas pendientes se incorporarán cuando se analice cada soporte o se informe un movimiento.</div>';
+ const recurringDue=state.recurring.filter(isActiveRecurringExpense).map(x=>({...x,due_date:x.next_date,outstanding_amount:x.amount,_kind:'Programado',_name:x.title,_recurring:true}));
+ const due=[...state.payables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por pagar',_name:x.party_name})),...state.receivables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por cobrar',_name:x.party_name})),...recurringDue].sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999')));
+ const dueShown=due.slice(0,5);
+ $('dashboardObligations').classList.toggle('empty-state',!due.length);
+ $('dashboardObligations').innerHTML=due.length?'<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Tercero / concepto</th><th>Vencimiento</th><th class="numeric">Pendiente / previsto</th></tr></thead><tbody>'+dueShown.map(x=>'<tr><td>'+escapeHtml(x._kind)+(x._recurring?'<div class="row-sub">'+escapeHtml(frequencyLabels[x.frequency]||x.frequency)+'</div>':'')+'</td><td>'+escapeHtml(x._name)+(x._recurring?'<div class="row-sub"><button class="table-action" type="button" data-action="advance-recurring" data-id="'+escapeHtml(x.id)+'">Marcar atendido</button></div>':'')+'</td><td>'+dateText(x.due_date)+(x._recurring?'<div class="row-sub">'+recurringDueStatus(x.due_date)+'</div>':'')+'</td><td class="numeric amount-cell">'+(x._recurring?(Number(x.outstanding_amount)>0?fmtExact.format(Number(x.outstanding_amount)):'Por confirmar'):money(x.outstanding_amount))+'</td></tr>').join('')+'</tbody></table></div>'+(due.length>dueShown.length?'<div class="row-sub">Mostrando '+dueShown.length+' de '+due.length+' compromisos. Consulta Pendientes o Programados para ver todos.</div>':''):'<strong>No hay obligaciones registradas</strong>Los compromisos pendientes y los gastos programados activos aparecerán aquí.';
 }
 function renderAccounts(){
  const rows=state.accounts;
@@ -660,8 +663,33 @@ function renderBudgets(){
  $('budgetsTable').innerHTML=state.budgets.map(b=>'<tr><td><div class="row-main">'+escapeHtml(b.name)+'</div></td><td>'+escapeHtml(periodLabels[b.period_type]||b.period_type)+'</td><td>'+dateText(b.start_date)+' – '+dateText(b.end_date)+'</td><td class="numeric amount-cell">'+money(b.amount)+'</td><td>'+statusPill(b.is_active?'Activo':'Inactivo',b.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-budget" data-id="'+b.id+'">'+(b.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay presupuestos creados.');
  $('budgetsEmpty').classList.toggle('hidden',state.budgets.length>0);
 }
+function isActiveRecurringExpense(r){
+ return Boolean(r.is_active&&r.transaction_type==='expense'&&r.next_date&&r.next_date>=r.start_date&&(!r.end_date||r.next_date<=r.end_date));
+}
+function recurringDueStatus(date){
+ const now=today();
+ if(date<now)return statusPill('Vencido','bad');
+ if(date===now)return statusPill('Hoy','warn');
+ return statusPill('Previsto','');
+}
+function nextRecurringDate(rule){
+ const parts=String(rule.next_date).split('-').map(Number);
+ const anchor=Number(String(rule.start_date).slice(8,10));
+ const [year,month,day]=parts;
+ if(!year||!month||!day||!anchor)throw new Error('Fecha programada inválida.');
+ if(rule.frequency==='weekly'){
+  const d=new Date(Date.UTC(year,month-1,day+7));
+  return d.toISOString().slice(0,10);
+ }
+ const months={monthly:1,quarterly:3,annual:12}[rule.frequency];
+ if(!months)throw new Error('Frecuencia no válida.');
+ const first=new Date(Date.UTC(year,month-1+months,1));
+ const lastDay=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+ first.setUTCDate(Math.min(anchor,lastDay));
+ return first.toISOString().slice(0,10);
+}
 function renderRecurring(){
- $('recurringTable').innerHTML=state.recurring.map(r=>'<tr><td><div class="row-main">'+escapeHtml(r.title)+'</div></td><td>'+escapeHtml(r.transaction_type==='income'?'Ingreso':r.transaction_type==='expense'?'Gasto':'Transferencia')+'</td><td>'+escapeHtml(frequencyLabels[r.frequency]||r.frequency)+'</td><td>'+dateText(r.next_date)+'</td><td class="numeric amount-cell">'+money(r.amount)+'</td><td>'+statusPill(r.is_active?'Activa':'Inactiva',r.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-recurring" data-id="'+r.id+'">'+(r.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(7,'No hay movimientos programados.');
+ $('recurringTable').innerHTML=state.recurring.map(r=>'<tr><td><div class="row-main">'+escapeHtml(r.title)+'</div></td><td>'+escapeHtml(r.transaction_type==='income'?'Ingreso':r.transaction_type==='expense'?'Gasto':'Transferencia')+'</td><td>'+escapeHtml(frequencyLabels[r.frequency]||r.frequency)+'</td><td>'+dateText(r.next_date)+(isActiveRecurringExpense(r)?'<div class="row-sub">'+recurringDueStatus(r.next_date)+'</div>':'')+'</td><td class="numeric amount-cell">'+(Number(r.amount)>0?fmtExact.format(Number(r.amount)):'Por confirmar')+'</td><td>'+statusPill(r.is_active?'Activa':'Inactiva',r.is_active?'good':'')+'</td><td>'+(isActiveRecurringExpense(r)?'<button class="table-action" type="button" data-action="advance-recurring" data-id="'+escapeHtml(r.id)+'">Marcar atendido</button> ':'')+'<button class="table-action" type="button" data-action="toggle-recurring" data-id="'+escapeHtml(r.id)+'">'+(r.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(7,'No hay movimientos programados.');
  $('recurringEmpty').classList.toggle('hidden',state.recurring.length>0);
 }
 function renderDocuments(){
@@ -787,10 +815,32 @@ document.addEventListener('click',async event=>{
  if(action==='close-settlement'){closeSettlement();return;}
  if(action==='settle-payable'){openSettlement('payable_payment',id);return;}
  if(action==='settle-receivable'){openSettlement('receivable_collection',id);return;}
+ if(action==='advance-recurring'){
+  const row=state.recurring.find(x=>x.id===id);
+  if(!row||!isActiveRecurringExpense(row))return;
+  try{
+   const next=nextRecurringDate(row),finish=Boolean(row.end_date&&next>row.end_date);
+   if(!confirm('¿Marcar como atendido el compromiso del '+dateText(row.next_date)+'? '+(finish?'Finalizará la programación.':'Próxima fecha: '+dateText(next)+'.')+' Esto no registra un pago ni cambia saldos.'))return;
+   b.disabled=true;
+   const user=(await db.auth.getUser()).data.user;
+   const patch={next_date:next,is_active:!finish,updated_by:user.id};
+   const {data,error}=await db.from('finance_recurring_rules').update(patch).eq('id',id).eq('is_active',true).eq('next_date',row.next_date).select('id').maybeSingle();
+   if(error)throw error;
+   if(!data)throw new Error('El compromiso cambió; actualiza los datos antes de continuar.');
+   await loadAll();showNotice(finish?'Programación finalizada. No se registró un pago.':'Compromiso atendido. Próxima fecha: '+dateText(next)+'. No se registró un pago.');
+  }catch(error){showNotice('No se pudo actualizar el compromiso: '+error.message,'error');}
+  finally{b.disabled=false;}
+  return;
+ }
  if(action==='toggle-account'||action==='toggle-category'||action==='toggle-party'||action==='toggle-budget'||action==='toggle-recurring'){
   const mapping={ 'toggle-account':['finance_accounts',state.accounts], 'toggle-category':['finance_categories',state.categories], 'toggle-party':['finance_parties',state.parties], 'toggle-budget':['finance_budgets',state.budgets], 'toggle-recurring':['finance_recurring_rules',state.recurring] };
   const [table,rows]=mapping[action],row=rows.find(x=>x.id===id);if(!row)return;
-  const {error}=await db.from(table).update({is_active:!row.is_active,updated_by:(await db.auth.getUser()).data.user.id}).eq('id',id);
+  const changes={is_active:!row.is_active,updated_by:(await db.auth.getUser()).data.user.id};
+  if(action==='toggle-recurring'&&changes.is_active&&row.transaction_type==='expense'){
+   changes.next_date=row.next_date||row.start_date;
+   if(row.end_date&&changes.next_date>row.end_date){showNotice('La programación ya finalizó.','error');return;}
+  }
+  const {error}=await db.from(table).update(changes).eq('id',id);
   if(error){showNotice('No se pudo actualizar el estado: '+error.message,'error');return;}
   await loadAll();showNotice('Estado actualizado.');return;
  }
@@ -912,8 +962,10 @@ $('financeBudgetForm').addEventListener('submit',async event=>{
 });
 $('financeRecurringForm').addEventListener('submit',async event=>{
  event.preventDefault();const type=$('recurringType').value,category=$('recurringCategory').value;
- const data={title:$('recurringTitle').value.trim(),transaction_type:type,amount:Number($('recurringAmount').value),frequency:$('recurringFrequency').value,start_date:$('recurringStart').value,next_date:$('recurringNext').value||null,account_id:$('recurringAccount').value||null,category_id:type==='transfer'?null:(category||null),notes:$('recurringNotes').value.trim()||null,is_active:false,created_by:(await db.auth.getUser()).data.user.id};
- const ok=await insertRecord('finance_recurring_rules',data,'recurringSaveBtn');if(ok)event.target.reset();
+ const start=$('recurringStart').value,next=$('recurringNext').value||start;
+ if(!start||next<start){showNotice('La próxima fecha no puede ser anterior a la fecha de inicio.','error');return;}
+ const data={title:$('recurringTitle').value.trim(),transaction_type:type,amount:Number($('recurringAmount').value),frequency:$('recurringFrequency').value,start_date:start,next_date:type==='expense'?next:($('recurringNext').value||null),account_id:$('recurringAccount').value||null,category_id:type==='transfer'?null:(category||null),notes:$('recurringNotes').value.trim()||null,is_active:type==='expense',created_by:(await db.auth.getUser()).data.user.id};
+ const ok=await insertRecord('finance_recurring_rules',data,'recurringSaveBtn');if(ok){event.target.reset();$('recurringStart').value=today();}
 });
 $('recurringType').addEventListener('change',()=>updateSelect('recurringCategory',categoryOptions($('recurringType').value==='income'?'income':'expense')));
 
