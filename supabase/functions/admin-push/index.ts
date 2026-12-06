@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
       return respond(req, { ok: false }, 401);
     }
 
-    const allowedTypes = new Set(["new_registration", "new_song_suggestion", "manual_song_request"]);
+    const allowedTypes = new Set(["new_registration", "new_song_suggestion", "manual_song_request", "finance_recurring_due"]);
     const eventType = cleanString(body.event_type, 48);
     if (!allowedTypes.has(eventType)) return respond(req, { ok: false }, 400);
 
