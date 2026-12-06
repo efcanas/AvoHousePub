@@ -1138,6 +1138,12 @@ body.admin-achievement-modal-open{overflow:hidden}
   .customer-pagination-controls{width:100%;justify-content:flex-end}
 }
 
+
+/* Uniform spacing between customer detail cards. */
+#clientArea:not(.hidden){display:flex;flex-direction:column;gap:8px}
+#clientArea>.card,#clientArea>.client-grid>.card{margin:0}
+#clientArea>.client-grid{gap:8px}
+#clientArea>#backToCustomersBtn{align-self:flex-start;margin:0}
 </style>
   <link rel="stylesheet" href="./header.css?v=20261019-2">
 </head>
@@ -1277,7 +1283,7 @@ body.admin-achievement-modal-open{overflow:hidden}
   </section>
 
   <section id="clientArea" class="hidden">
-    <button id="backToCustomersBtn" class="ghost" type="button" style="margin-bottom:14px">← VOLVER A CLIENTES</button>
+    <button id="backToCustomersBtn" class="ghost" type="button">← VOLVER A CLIENTES</button>
     <div class="client-grid">
       <section class="card">
         <div class="panel-heading">
