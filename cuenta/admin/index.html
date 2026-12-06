@@ -1277,6 +1277,7 @@ body.admin-achievement-modal-open{overflow:hidden}
   </section>
 
   <section id="clientArea" class="hidden">
+    <button id="backToCustomersBtn" class="ghost" type="button" style="margin-bottom:14px">← VOLVER A CLIENTES</button>
     <div class="client-grid">
       <section class="card">
         <div class="panel-heading">
@@ -2471,6 +2472,7 @@ async function confirmDeleteSelectedCustomer(){
       selectedProfile=null;
       pointsBalance=0;
       $('clientArea').classList.add('hidden');
+      $('customerDirectoryCard').classList.remove('hidden');
       $('results').innerHTML='<div class="empty">Cuenta eliminada. Puedes buscar otro cliente.</div>';
       setText('infoUsername','—');
       setText('infoFullName','—');
@@ -2484,6 +2486,7 @@ async function confirmDeleteSelectedCustomer(){
       setText('balanceValue','—');
     }
     closeDeleteCustomerModal();
+    await loadCustomerDirectory();
     showNotice('La cuenta fue eliminada correctamente.',false);
   }catch(error){
     $('deleteCustomerStatus').textContent='No se pudo eliminar la cuenta: '+(error?.message||'Error desconocido.');
@@ -3365,7 +3368,36 @@ async function loadMarketingConsentIndicator(profileId){
   }
 }
 
+let directoryScrollPosition=0;
+let clientLoading=false;
+async function returnToCustomers(){
+  if(clientLoading || $('editCustomerBtn').disabled && customerEditing)return;
+  if(customerEditing && !window.confirm('¿Volver a clientes sin guardar los cambios?'))return;
+  setCustomerEditMode(false);
+  closeCustomerAchievementModalAdmin();
+  selectedProfile=null;
+  pointsBalance=0;
+  $('clientArea').classList.add('hidden');
+  $('customerDirectoryCard').classList.remove('hidden');
+  hideNotice();
+  await loadCustomerDirectory();
+  window.scrollTo(0,directoryScrollPosition);
+}
 async function loadClient(profile){
+  if(clientLoading)return;
+  clientLoading=true;
+  const back=$('backToCustomersBtn');
+  back.disabled=true;
+  const opening=$('clientArea').classList.contains('hidden');
+  if(opening)directoryScrollPosition=window.scrollY;
+  try{
+    await loadClientDetails(profile,opening);
+  }finally{
+    clientLoading=false;
+    back.disabled=false;
+  }
+}
+async function loadClientDetails(profile,opening){
   hideNotice();
   closeCustomerAchievementModalAdmin();
   selectedProfile=profile;
@@ -3380,7 +3412,9 @@ async function loadClient(profile){
     if(area){area.dataset.verificationId='';area.innerHTML='';}
   });
   setCustomerEditMode(false);
+  $('customerDirectoryCard').classList.add('hidden');
   $('clientArea').classList.remove('hidden');
+  if(opening)$('clientArea').scrollIntoView({block:'start'});
 
   setText('infoUsername',profile.username||'—');
   setText('infoFullName',profile.full_name||'—');
@@ -3774,6 +3808,7 @@ async function logout(){
   pointsBalance=0;
   $('results').innerHTML='';
   $('clientArea').classList.add('hidden');
+  $('customerDirectoryCard').classList.remove('hidden');
   $('password').value='';
   hideNotice();
   showLogin();
@@ -3798,6 +3833,7 @@ $('searchInput').addEventListener('input',()=>{
 });
 $('customerFilter').addEventListener('change',()=>loadCustomerDirectory({resetPage:true}));
 $('customerSort').addEventListener('change',()=>loadCustomerDirectory({resetPage:true}));
+$('backToCustomersBtn').addEventListener('click',returnToCustomers);
 $('customerDirectoryRefreshBtn').addEventListener('click',()=>loadCustomerDirectory({resetPage:true}));
 $('customerPagination').addEventListener('click',event=>{
   const button=event.target.closest('[data-customer-page]');
