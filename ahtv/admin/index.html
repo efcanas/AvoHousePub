@@ -700,6 +700,7 @@
     }
 
 
+    #requests .request-user,
     #queue .request-user,
     #history .request-user {
       color: var(--accent);
@@ -1358,7 +1359,7 @@
     if (songSuggestionsLoading) return;
     songSuggestionsLoading = true;
     try {
-      const { data, error } = await db.rpc("ahtv_admin_listar_sugerencias_cancion");
+      const { data, error } = await db.rpc("ahtv_admin_listar_sugerencias_cancion_v2");
       if (error) {
         console.error(error);
         songSuggestionsStatusEl.className = "error";
@@ -1407,6 +1408,13 @@
         title.className = "suggestion-song-title";
         title.textContent = item.title || "Canción sin título";
         nameWrap.append(artist, title);
+        if (item.catalog_kind === "karaoke") {
+          const kind = document.createElement("span");
+          kind.className = "badge";
+          kind.textContent = "KARAOKE";
+          kind.style.color = "var(--accent)";
+          nameWrap.appendChild(kind);
+        }
 
         heading.appendChild(nameWrap);
         content.appendChild(heading);
