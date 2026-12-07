@@ -9,6 +9,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#101114">
+  <script>
+    // Capture the install offer early; prompt only on an explicit customer click.
+    let ahAndroidInstallPrompt = null;
+    let ahAndroidInstalled = false;
+    window.addEventListener('beforeinstallprompt', event => {
+      if (!/Android/i.test(navigator.userAgent)) return;
+      event.preventDefault();
+      ahAndroidInstallPrompt = event;
+    });
+    window.addEventListener('appinstalled', () => {
+      ahAndroidInstallPrompt = null;
+      ahAndroidInstalled = true;
+    });
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     // El QR incluye la clave en la URL. Guardarla antes de que app.js gestione
@@ -423,8 +437,13 @@ body::before {
     const installDialog = document.getElementById('karaokeInstallDialog');
     function showBlockedPushState() {
       if (needsAndroidInstall()) {
-        showPushState('Si quieres recibir avisos de karaoke, instala AHP.',false);
-        pushButton.textContent = 'INSTALAR AHP';
+        if (ahAndroidInstalled) {
+          showPushState('Abre AHP desde su icono y activa los avisos en Para cantar.',false);
+          pushButton.hidden = true;
+        } else {
+          showPushState('Si quieres recibir avisos de karaoke, instala AHP.',false);
+          pushButton.textContent = 'INSTALAR AHP';
+        }
         return;
       }
       showPushState('Avisos desactivados. Puedes confirmar tu turno desde AHtv.',false);
@@ -444,6 +463,34 @@ body::before {
       document.getElementById('karaokeInstallAndroidSteps').hidden = !android;
       if (!installDialog.open && !document.getElementById('karaokeReadyDialog').open) installDialog.showModal();
     }
+    let androidInstallBusy = false;
+    async function requestAndroidInstall() {
+      if (androidInstallBusy) return;
+      if (ahAndroidInstalled) { showBlockedPushState(); return; }
+      const offer = ahAndroidInstallPrompt;
+      if (!offer) { openKaraokeInstallGuide(); return; }
+      androidInstallBusy = true;
+      ahAndroidInstallPrompt = null;
+      try {
+        // Calling prompt before any await preserves transient user activation.
+        await offer.prompt();
+        const choice = await offer.userChoice;
+        if (choice?.outcome === 'accepted') {
+          showPushState('Cuando termine la instalación, abre AHP desde su icono y activa los avisos en Para cantar.',false);
+          pushButton.hidden = true;
+        }
+      } catch (_) {
+        openKaraokeInstallGuide();
+      } finally {
+        androidInstallBusy = false;
+      }
+    }
+    window.addEventListener('appinstalled', () => {
+      if (needsAndroidInstall() && searchMode === 'karaoke') {
+        if (installDialog.open) installDialog.close();
+        showBlockedPushState();
+      }
+    });
     document.getElementById('karaokeInstallClose').addEventListener('click',()=>installDialog.close());
     installDialog.addEventListener('click',e=>{ if(e.target===installDialog) {
       const r=installDialog.getBoundingClientRect();
@@ -551,7 +598,11 @@ body::before {
 
     pushButton.addEventListener('click',async()=>{
       if (pushBusy) return;
-      if (needsIOSInstall() || needsAndroidInstall()) {
+      if (needsAndroidInstall()) {
+        await requestAndroidInstall();
+        return;
+      }
+      if (needsIOSInstall()) {
         openKaraokeInstallGuide();
         return;
       }
