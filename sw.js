@@ -25,7 +25,7 @@ self.addEventListener('activate', event => {
 });
 
 
- // Web Push: mostrar el aviso recibido y abrir el panel administrativo al tocarlo.
+ // Web Push: avisos administrativos y confirmaciones de karaoke.
 self.addEventListener('push', event => {
   let payload = {};
   try {
@@ -45,10 +45,18 @@ self.addEventListener('push', event => {
     renotify: payload.renotify === true,
     requireInteraction: payload.requireInteraction === true,
     data: {
-      url: typeof payload.url === 'string' ? payload.url : '/ahtv/admin/index.html'
+      url: typeof payload.url === 'string' ? payload.url : '/ahtv/admin/index.html',
+      eventType: payload.eventType || '',
+      expiresAt: payload.expiresAt || null
     }
   };
 
+  if (payload.eventType === 'karaoke_authorized' && Number.isFinite(Date.parse(payload.expiresAt)) &&
+      Date.parse(payload.expiresAt) <= Date.now()) {
+    // The push service TTL may have elapsed between delivery and processing.
+    // Web Push requires a visible notice; don't invite a late confirmation.
+    options.body = 'El plazo de confirmación de esta solicitud ya terminó.';
+  }
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
@@ -64,6 +72,21 @@ self.addEventListener('notificationclick', event => {
       type: 'window',
       includeUncontrolled: true
     });
+
+    if (event.notification.data?.eventType === 'karaoke_authorized') {
+      const target = new URL(targetUrl);
+      if (target.origin !== self.location.origin || target.pathname !== '/ahtv/index.html') return;
+      const existing = windowClients.find(client => {
+        const url = new URL(client.url);
+        return url.origin === target.origin && (url.pathname === '/ahtv/' || url.pathname === '/ahtv/index.html');
+      });
+      if (existing) {
+        existing.postMessage({type:'AH_KARAOKE_OPEN'});
+        return existing.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target.href);
+      return;
+    }
 
     for (const client of windowClients) {
       if ('focus' in client) {
