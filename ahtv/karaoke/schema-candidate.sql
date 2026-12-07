@@ -496,7 +496,7 @@ END $$;
 -- Toma atómica en la frontera entre canciones. El identificador temporal
 -- permite verificar/reintentar una respuesta perdida sin reservar otra pista.
 CREATE FUNCTION public.ahtv_karaoke_claim(p_started_at timestamptz)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE v_id uuid; v_result jsonb;
 BEGIN
  IF p_started_at IS NULL THEN RAISE EXCEPTION 'Falta identificador de toma'; END IF;
@@ -519,7 +519,7 @@ BEGIN
  SELECT jsonb_build_object('request',to_jsonb(r),'song',to_jsonb(s))
  INTO v_result FROM public.requests r JOIN public.songs s ON s.id=r.song_id WHERE r.id=v_id;
  RETURN v_result;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.ahtv_karaoke_claim(timestamptz) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.ahtv_karaoke_claim(timestamptz) TO service_role;
 -- El puente ejecutará este barrido incluso si el cliente cierra AHP.
@@ -531,13 +531,13 @@ BEGIN
 END $$;
 -- El trabajador de fondo hace una sola consulta: expira y anuncia si debe
 -- consultarse la cola de karaoke al finalizar el vídeo actual.
-CREATE FUNCTION public.ahtv_karaoke_tick() RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+CREATE FUNCTION public.ahtv_karaoke_tick() RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 BEGIN
  PERFORM public.ahtv_karaoke_expire();
  RETURN EXISTS(SELECT 1 FROM public.ahtv_settings WHERE id=1 AND karaoke_enabled)
  OR EXISTS(SELECT 1 FROM public.requests r JOIN public.songs s ON s.id=r.song_id
  WHERE s.catalog_kind='karaoke' AND (r.status='authorized' OR (r.status='accepted' AND r.karaoke_confirmed_at IS NOT NULL)));
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.ahtv_karaoke_tick() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.ahtv_karaoke_tick() TO service_role;
 -- Nuevo RPC en lugar de alterar el contrato que usa la versión de producción.
