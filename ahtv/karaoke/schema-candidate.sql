@@ -529,6 +529,17 @@ BEGIN
  UPDATE public.requests SET status='expired',queue_position=NULL WHERE status='authorized' AND karaoke_expires_at <= clock_timestamp();
  GET DIAGNOSTICS n=ROW_COUNT; RETURN n;
 END $$;
+-- El trabajador de fondo hace una sola consulta: expira y anuncia si debe
+-- consultarse la cola de karaoke al finalizar el vídeo actual.
+CREATE FUNCTION public.ahtv_karaoke_tick() RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+BEGIN
+ PERFORM public.ahtv_karaoke_expire();
+ RETURN EXISTS(SELECT 1 FROM public.ahtv_settings WHERE id=1 AND karaoke_enabled)
+ OR EXISTS(SELECT 1 FROM public.requests r JOIN public.songs s ON s.id=r.song_id
+ WHERE s.catalog_kind='karaoke' AND (r.status='authorized' OR (r.status='accepted' AND r.karaoke_confirmed_at IS NOT NULL)));
+END $;
+REVOKE ALL ON FUNCTION public.ahtv_karaoke_tick() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ahtv_karaoke_tick() TO service_role;
 -- Nuevo RPC en lugar de alterar el contrato que usa la versión de producción.
 CREATE FUNCTION public.ahtv_mis_solicitudes_v2() RETURNS TABLE(request_id uuid,song_id uuid,artist text,title text,catalog_kind text,status text,remaining_seconds integer) LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
