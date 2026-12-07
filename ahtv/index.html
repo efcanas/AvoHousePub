@@ -226,7 +226,8 @@ body::before {
   background: transparent; color: var(--muted); border: 1px solid var(--line);
 }
 #searchModes button:disabled { opacity: .48; }
-#karaokePushPanel[hidden] { display: none; }
+#karaokePushPanel[hidden], #karaokePushButton[hidden] { display: none; }
+#karaokePushPanel[data-blocked="true"] { padding:5px 0; border:0; background:transparent; }
 #karaokePushPanel {
   display:flex; align-items:center; gap:9px; margin:0 0 10px;
   padding:10px 11px; border:1px solid var(--line); border-radius:12px;
@@ -243,7 +244,7 @@ body::before {
   color:var(--text); background:#171a20; border:1px solid rgba(184,255,57,.4);
   border-radius:18px; padding:20px; box-shadow:0 20px 70px rgba(0,0,0,.65);
 }
-#karaokeInstallDialog::backdrop, #karaokePermissionDialog::backdrop { background:rgba(0,0,0,.76); backdrop-filter:blur(4px); }
+#karaokeInstallDialog::backdrop { background:rgba(0,0,0,.76); backdrop-filter:blur(4px); }
 #karaokeInstallDialog h2 { font-size:19px; margin:0 0 8px; color:var(--accent); }
 #karaokeInstallDialog p { color:var(--muted); font-size:13px; line-height:1.45; margin:0 0 14px; }
 #karaokeInstallDialog ol { list-style:none; margin:0 0 15px; padding:0; display:grid; gap:9px; }
@@ -324,19 +325,13 @@ body::before {
   </main>
   <dialog id="karaokeInstallDialog" aria-labelledby="karaokeInstallHeading" aria-describedby="karaokeInstallHelp">
     <h2 id="karaokeInstallHeading">Instalar AHP</h2>
-    <p id="karaokeInstallHelp">Agrega AvoHouse a tu pantalla de inicio para recibir avisos de karaoke. Es gratis y opcional.</p>
+    <p id="karaokeInstallHelp">Si quieres recibir avisos de karaoke, agrega AHP a tu pantalla de inicio.</p>
     <ol>
-      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg><span>1. Abre <strong>Compartir</strong> en tu navegador. Si no aparece, abre esta página en Safari.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg><span>1. Pulsa <strong>Compartir</strong>.</span></li>
       <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg><span>2. Elige <strong>Agregar a pantalla de inicio</strong>.</span></li>
-      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>3. Pulsa <strong>Agregar</strong> (activa «Abrir como app web» si aparece), abre AHP desde su icono y activa los avisos en Para cantar.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>3. Pulsa <strong>Agregar</strong> (activa «Abrir como app web» si aparece). Abre AHP desde su icono.</span></li>
     </ol>
     <button id="karaokeInstallClose" class="request" type="button" autofocus>ENTENDIDO</button>
-  </dialog>
-  <dialog id="karaokePermissionDialog" aria-labelledby="karaokePermissionHeading" aria-describedby="karaokePermissionHelp" style="position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));max-width:calc(100% - 32px);max-height:calc(100% - 32px);overflow:auto;color:var(--text);background:#171a20;border:1px solid rgba(184,255,57,.4);border-radius:18px;padding:20px;box-shadow:0 20px 70px rgba(0,0,0,.65)">
-    <h2 id="karaokePermissionHeading" style="font-size:19px;margin:0 0 8px;color:var(--accent)">Habilitar avisos</h2>
-    <p id="karaokePermissionHelp" style="font-size:13px;line-height:1.45;color:var(--muted)">El navegador no permite solicitar de nuevo un permiso bloqueado.</p>
-    <ol id="karaokePermissionSteps" style="font-size:14px;line-height:1.5;padding-left:22px;margin:12px 0 16px"></ol>
-    <button id="karaokePermissionClose" class="request" type="button" style="width:100%">ENTENDIDO</button>
   </dialog>
   <dialog id="karaokeReadyDialog" aria-labelledby="karaokeDialogHeading" aria-describedby="karaokeDialogHelp">
     <h2 id="karaokeDialogHeading" tabindex="-1" autofocus>¡Tu solicitud fue aprobada!</h2>
@@ -419,23 +414,11 @@ body::before {
     let pushEnabled = false, pushBusy = false, pushPrepared = false;
     let pushPreparePromise = null;
     const installDialog = document.getElementById('karaokeInstallDialog');
-    const permissionDialog = document.getElementById('karaokePermissionDialog');
     function showBlockedPushState() {
-      showPushState('El navegador tiene bloqueados los avisos. Te mostramos cómo habilitarlos.',false,false);
-      pushButton.textContent = 'CÓMO ACTIVAR';
+      showPushState('Avisos desactivados. Puedes confirmar tu turno desde AHtv.',false);
+      pushPanel.dataset.blocked = 'true';
+      pushButton.hidden = true;
     }
-    function openPushPermissionGuide() {
-      const steps = document.getElementById('karaokePermissionSteps');
-      const instructions = isIOSDevice()
-        ? ['Abre Ajustes del dispositivo y entra en Notificaciones.','Busca AvoHouse y permite las notificaciones.','Regresa a AHtv y activa los avisos si todavía no están activos.']
-        : ['Abre avohousepub.com en Chrome. Si estás en la appweb, abre el sitio desde Chrome.','Pulsa el icono a la izquierda de la dirección, entra en Permisos y habilita Notificaciones.','Si siguen bloqueadas, comprueba en Ajustes de Android → Aplicaciones → Chrome → Notificaciones que estén permitidas.','Regresa a AHtv y pulsa ACTIVAR AVISOS.'];
-      steps.replaceChildren(...instructions.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
-      if (!permissionDialog.open && !document.getElementById('karaokeReadyDialog').open) permissionDialog.showModal();
-    }
-    document.getElementById('karaokePermissionClose').addEventListener('click',()=>{
-      permissionDialog.close();
-      prepareKaraokePush();
-    });
     const isIOSDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const isStandaloneApp = () => navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
@@ -453,6 +436,8 @@ body::before {
     function showPushState(text, enabled, disabled = false) {
       pushEnabled = enabled;
       pushPanel.dataset.enabled = String(enabled);
+      pushPanel.dataset.blocked = 'false';
+      pushButton.hidden = false;
       pushInfo.textContent = text;
       pushButton.textContent = enabled ? 'DESACTIVAR' : 'ACTIVAR AVISOS';
       pushButton.disabled = disabled || pushBusy;
@@ -515,7 +500,7 @@ body::before {
       if (pushBusy || !currentUser || searchMode !== 'karaoke') return;
       if (needsIOSInstall()) {
         pushPrepared=false;
-        showPushState('Instala AHP para recibir avisos de karaoke en tu iPhone o iPad.',false);
+        showPushState('Si quieres recibir avisos de karaoke, instala AHP.',false);
         pushButton.textContent='INSTALAR AHP';
         return;
       }
@@ -531,9 +516,15 @@ body::before {
       showPushState('Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',pushEnabled,isIOSDevice()&&!pushPrepared);
       try {
         await ensureKaraokePushPrepared();
-        if (!pushBusy) showPushState(pushEnabled?'Avisos de karaoke activos en este dispositivo.':'Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',pushEnabled);
+        if (!pushBusy) {
+          if (Notification.permission==='denied') showBlockedPushState();
+          else showPushState(pushEnabled?'Avisos de karaoke activos en este dispositivo.':'Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',pushEnabled);
+        }
       } catch(error) {
-        if (!pushBusy) showPushState('No se pudo preparar el servicio. '+error.message,false);
+        if (!pushBusy) {
+          if (Notification.permission==='denied') showBlockedPushState();
+          else showPushState('No se pudo preparar el servicio. '+error.message,false);
+        }
       }
     }
 
@@ -549,7 +540,6 @@ body::before {
       }
       if (Notification.permission==='denied') {
         showBlockedPushState();
-        openPushPermissionGuide();
         return;
       }
       const wasEnabled=pushEnabled;
@@ -798,7 +788,6 @@ body::before {
       karaokeDialogActions.querySelectorAll('button').forEach(b => b.disabled = karaokeResponding.has(song.request_id));
       if (!karaokeDialog.open) {
         if (installDialog.open) installDialog.close();
-        if (permissionDialog.open) permissionDialog.close();
         karaokeDialog.showModal();
         document.getElementById('karaokeDialogHeading').focus();
       }
