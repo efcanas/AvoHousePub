@@ -1834,7 +1834,7 @@
     nowArtistEl.textContent = data.artist || "Artista desconocido";
     nowTitleEl.textContent = data.title || "Título desconocido";
     nowMetaEl.textContent =
-      `${data.source === "Request" ? "REQUEST" : "PLAYLIST"} · iniciada ${new Date(data.started_at).toLocaleTimeString()}`;
+      `${data.source === "Karaoke" ? "KARAOKE" : data.source === "Request" ? "REQUEST" : "PLAYLIST"} · iniciada ${new Date(data.started_at).toLocaleTimeString()}`;
   }
 
   async function loadHistory() {
@@ -1907,7 +1907,7 @@
         badge.classList.add("badge-rejected");
         badge.textContent = "REQUEST · RECHAZADA";
       } else {
-        badge.textContent = item.source === "Request" ? "REQUEST" : "PLAYLIST";
+        badge.textContent = item.source === "Karaoke" ? "KARAOKE" : item.source === "Request" ? "REQUEST" : "PLAYLIST";
       }
 
       if (item.username_snapshot) {
