@@ -221,6 +221,18 @@ body::before {
   background: transparent; color: var(--muted); border: 1px solid var(--line);
 }
 #searchModes button:disabled { opacity: .48; }
+#karaokePushPanel[hidden] { display: none; }
+#karaokePushPanel {
+  display:flex; align-items:center; gap:9px; margin:0 0 10px;
+  padding:10px 11px; border:1px solid var(--line); border-radius:12px;
+  background:rgba(184,255,57,.035);
+}
+#karaokePushInfo { flex:1; min-width:0; color:var(--muted); font-size:12px; line-height:1.35; }
+#karaokePushButton { flex:0 0 auto; font-size:12px; padding:8px 10px; white-space:normal; }
+#karaokePushPanel[data-enabled="true"] #karaokePushInfo { color:var(--accent); }
+#karaokePushPanel[data-enabled="true"] #karaokePushButton { background:transparent; color:var(--muted); border:1px solid var(--line); }
+#karaokePushPanel[data-enabled="true"] #karaokePushButton:disabled { opacity:.5; }
+@media (max-width:350px) { #karaokePushPanel { flex-wrap:wrap; } }
 .karaoke-cancel {
   border: 1px solid #ff5d5d;
   background: rgba(255,93,93,.08);
@@ -277,7 +289,12 @@ body::before {
         <div id="accessStatus" class="msg" role="status" aria-live="polite" hidden></div>
       </div>
       <div id="accessActive" class="access-active" hidden>Acceso habilitado. Podrás solicitar música hasta la próxima rotación de clave.</div>
-      <div id="searchModes" style="display:flex;gap:8px;margin:6px 0 10px"><button type="button" class="request" id="listenMode" aria-pressed="true" style="flex:1">Para oír</button><button type="button" class="request" id="singMode" aria-pressed="false" style="flex:1" disabled>Para cantar</button></div><strong id="searchLabel">Buscar canción</strong>
+      <div id="searchModes" style="display:flex;gap:8px;margin:6px 0 10px"><button type="button" class="request" id="listenMode" aria-pressed="true" style="flex:1">Para oír</button><button type="button" class="request" id="singMode" aria-pressed="false" style="flex:1" disabled>Para cantar</button></div>
+      <div id="karaokePushPanel" hidden data-enabled="false">
+        <span id="karaokePushInfo" role="status" aria-live="polite">Recibe un aviso cuando aprueben tu solicitud de karaoke.</span>
+        <button id="karaokePushButton" type="button" class="request" disabled>ACTIVAR AVISOS</button>
+      </div>
+      <strong id="searchLabel">Buscar canción</strong>
       <div class="search">
         <input id="search" type="search" autocomplete="off" placeholder="Artista o canción…" aria-label="Buscar artista o canción" />
       </div>
@@ -351,6 +368,7 @@ body::before {
       resultsEl.innerHTML = '';
       renderRequestAvailability();
       doSearch();
+      if (mode === 'karaoke') prepareKaraokePush();
     }
     listenMode.addEventListener('click', () => setSearchMode('music'));
     singMode.addEventListener('click', () => setSearchMode('karaoke'));
@@ -360,6 +378,129 @@ body::before {
     let currentUsername = null;
     let hasVenueAccess = false;
     let accessStatusLoading = false;
+    const pushPanel = document.getElementById('karaokePushPanel');
+    const pushInfo = document.getElementById('karaokePushInfo');
+    const pushButton = document.getElementById('karaokePushButton');
+    let pushRegistration = null, pushSubscription = null, pushKey = null;
+    let pushEnabled = false, pushBusy = false, pushPrepared = false;
+    let pushPreparePromise = null;
+
+    function renderKaraokePushPanel() {
+      pushPanel.hidden = searchMode !== 'karaoke' || !karaokeEnabled || !requestsEnabled || !hasVenueAccess;
+    }
+
+    function showPushState(text, enabled, disabled = false) {
+      pushEnabled = enabled;
+      pushPanel.dataset.enabled = String(enabled);
+      pushInfo.textContent = text;
+      pushButton.textContent = enabled ? 'DESACTIVAR' : 'ACTIVAR AVISOS';
+      pushButton.disabled = disabled || pushBusy;
+    }
+
+    async function karaokePushCall(action, data = {}) {
+      const {data:sessionData,error:sessionError} = await db.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error('Inicia sesión nuevamente.');
+      const result = await db.functions.invoke('karaoke-push', {
+        headers:{Authorization:'Bearer '+sessionData.session.access_token},
+        body:{action,...data}
+      });
+      if (result.error || result.data?.ok !== true) throw new Error('No se pudo actualizar el servicio de avisos.');
+      return result.data;
+    }
+
+    function decodePushKey(key) {
+      const value = key.replace(/-/g,'+').replace(/_/g,'/');
+      return Uint8Array.from(atob(value+'='.repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));
+    }
+
+    function prepareKaraokePush() {
+      if (pushPreparePromise) return pushPreparePromise;
+      if (pushBusy || !currentUser || searchMode !== 'karaoke') return Promise.resolve();
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+      const standalone = navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
+      if (ios && !standalone) {
+        showPushState('En iPhone o iPad, añade AHP a la pantalla de inicio y ábrelo desde su icono para activar los avisos.',false,true);
+        return Promise.resolve();
+      }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        showPushState('Este navegador no admite avisos Web Push. La confirmación seguirá apareciendo en AHtv.',false,true);
+        return Promise.resolve();
+      }
+      if (Notification.permission==='denied') {
+        showPushState('Los avisos están bloqueados. Puedes habilitarlos desde los ajustes de notificaciones.',false,true);
+        return Promise.resolve();
+      }
+      showPushState('Comprobando avisos de karaoke…',false,true);
+      pushPreparePromise = (async()=>{
+        try {
+          pushRegistration = await navigator.serviceWorker.register('../sw.js');
+          await navigator.serviceWorker.ready;
+          pushSubscription = await pushRegistration.pushManager.getSubscription();
+          const keyResult = await karaokePushCall('get_public_key');
+          pushKey = decodePushKey(keyResult.publicKey);
+          if (pushKey.length!==65 || pushKey[0]!==4) throw new Error('Clave no válida');
+          const state = pushSubscription ? await karaokePushCall('status',{endpoint:pushSubscription.endpoint}) : {enabled:false};
+          pushPrepared = true;
+          showPushState(state.enabled ? 'Avisos de karaoke activos en este dispositivo.' : 'Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',!!state.enabled);
+        } catch {
+          pushPrepared = false;
+          showPushState('No se pudieron comprobar los avisos. Vuelve a intentarlo.',false,false);
+        } finally { pushPreparePromise = null; }
+      })();
+      return pushPreparePromise;
+    }
+
+    pushButton.addEventListener('click',async()=>{
+      if (pushBusy) return;
+      if (!pushPrepared) { await prepareKaraokePush(); return; }
+      const wasEnabled = pushEnabled;
+      pushBusy = true;
+      pushButton.disabled = true;
+      try {
+        if (wasEnabled) {
+          if (pushSubscription) await karaokePushCall('unsubscribe',{endpoint:pushSubscription.endpoint});
+          // Preserve the browser subscription: an administrator might also use it.
+          showPushState('Avisos desactivados. Puedes activarlos nuevamente cuando quieras.',false);
+        } else {
+          // subscribe starts inside the actual button gesture, before network calls.
+          const subscription = pushSubscription || await pushRegistration.pushManager.subscribe({
+            userVisibleOnly:true,applicationServerKey:pushKey
+          });
+          pushSubscription = subscription;
+          await karaokePushCall('subscribe',{subscription:subscription.toJSON()});
+          showPushState('Avisos de karaoke activos en este dispositivo.',true);
+        }
+      } catch {
+        if (Notification.permission==='denied') {
+          showPushState('Los avisos están bloqueados. Habilítalos desde los ajustes de notificaciones.',false,true);
+        } else {
+          showPushState('No fue posible '+(wasEnabled?'desactivar':'activar')+' los avisos. Inténtalo nuevamente.',wasEnabled);
+        }
+      } finally {
+        pushBusy = false;
+        pushButton.disabled = Notification.permission==='denied';
+      }
+    });
+
+    async function closeKaraokePush(id) {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const notifications = await registration?.getNotifications({tag:'ah-karaoke-'+id});
+        notifications?.forEach(n=>n.close());
+      } catch (_) {}
+    }
+
+    function refreshKaraokeOnReturn() {
+      if (document.visibilityState==='visible' && currentUser) {
+        loadMine();
+        if (searchMode==='karaoke' && !pushBusy) prepareKaraokePush();
+      }
+    }
+    document.addEventListener('visibilitychange',refreshKaraokeOnReturn);
+    window.addEventListener('pageshow',refreshKaraokeOnReturn);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{
+      if (e.data?.type==='AH_KARAOKE_OPEN' && currentUser) loadMine();
+    });
 
     function showAccessMessage(text, error = false) {
       accessStatusEl.hidden = !text;
@@ -371,6 +512,7 @@ body::before {
       const canSearch = requestsEnabled && hasVenueAccess;
       singMode.disabled = !karaokeEnabled || !canSearch;
       listenMode.disabled = !canSearch;
+      renderKaraokePushPanel();
       searchInput.disabled = !canSearch;
       searchInput.placeholder = !requestsEnabled
         ? 'Solicitudes no habilitadas'
@@ -598,6 +740,7 @@ body::before {
         const {data,error} = await db.rpc('ahtv_karaoke_respond',{p_request_id:id,p_ready:ready});
         if (error || data !== true) throw new Error('La solicitud ya no está disponible o no se pudo actualizar.');
         karaokeResolved.set(id, ready);
+        closeKaraokePush(id);
         myRequests = ready
           ? myRequests.map(x => x.request_id === id ? {...x,status:'accepted'} : x)
           : myRequests.filter(x => x.request_id !== id);
@@ -662,6 +805,9 @@ body::before {
       } else {
         const previous = new Map(myRequests.map(x => [x.request_id,x]));
         const incoming = mineResult.data || [];
+        for (const [id, old] of previous) {
+          if (old.catalog_kind==='karaoke' && old.status==='authorized' && !incoming.some(x=>x.request_id===id && x.status==='authorized')) closeKaraokePush(id);
+        }
         for (const [id, ready] of karaokeResolved) {
           const item = incoming.find(x => x.request_id === id);
           if (!item || (ready && item.status !== 'authorized')) karaokeResolved.delete(id);
