@@ -214,7 +214,36 @@ body::before {
   position: relative;
   z-index: 1;
 }
-#searchModes button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:1px; }
+#searchModes button[aria-pressed="true"]:not(:disabled) {
+  background: var(--accent); color: var(--accentText); border: 1px solid var(--accent);
+}
+#searchModes button[aria-pressed="false"] {
+  background: transparent; color: var(--muted); border: 1px solid var(--line);
+}
+#searchModes button:disabled { opacity: .48; }
+.karaoke-cancel {
+  border: 1px solid #ff5d5d;
+  background: rgba(255,93,93,.08);
+  color: #ff5d5d;
+}
+.karaoke-cancel:disabled { opacity: .5; cursor: not-allowed; }
+#karaokeReadyDialog {
+  position: fixed; inset: 0; margin: auto;
+  width: min(420px, calc(100% - 32px)); max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px); overflow: auto;
+  box-sizing: border-box;
+  color: var(--text); background: #171a20;
+  border: 1px solid rgba(184,255,57,.5); border-radius: 18px;
+  padding: 22px; box-shadow: 0 20px 70px rgba(0,0,0,.65);
+  text-align: center;
+}
+#karaokeReadyDialog::backdrop { background: rgba(0,0,0,.76); backdrop-filter: blur(4px); }
+#karaokeReadyDialog h2 { margin: 0 0 10px; font-size: 19px; color: var(--accent); }
+#karaokeReadyDialog .artist { overflow-wrap: anywhere; }
+#karaokeReadyDialog .karaoke-clock { display: block; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 14px 0; }
+#karaokeReadyDialog .karaoke-dialog-actions { display: flex; gap: 8px; }
+#karaokeReadyDialog .karaoke-dialog-actions button { flex: 1 1 0; min-width: 0; white-space: normal; }
+#karaokeReadyDialog .karaoke-dialog-error { color: #ffabab; font-size: 13px; margin: 8px 0; }
 </style>
 
 </head>
@@ -258,6 +287,18 @@ body::before {
 
     <div class="tiny">AHtv · AvoHouse</div>
   </main>
+  <dialog id="karaokeReadyDialog" aria-labelledby="karaokeDialogHeading" aria-describedby="karaokeDialogHelp">
+    <h2 id="karaokeDialogHeading" tabindex="-1" autofocus>¡Tu solicitud fue aprobada!</h2>
+    <div id="karaokeDialogArtist" class="artist"></div>
+    <div id="karaokeDialogTitle" class="title"></div>
+    <p id="karaokeDialogHelp">Confirma cuando estés listo para cantar.</p>
+    <span id="karaokeDialogClock" class="karaoke-clock" role="timer" aria-label="Tiempo restante">01:00</span>
+    <div id="karaokeDialogError" class="karaoke-dialog-error" role="alert" hidden></div>
+    <div id="karaokeDialogActions" class="karaoke-dialog-actions">
+      <button id="karaokeDialogCancel" type="button" class="karaoke-cancel">Cancelar</button>
+      <button id="karaokeDialogReady" type="button" class="request karaoke-ready">Estoy listo</button>
+    </div>
+  </dialog>
 
   <script>
     const SUPABASE_URL = 'https://tjarildqqxtjmafpiyuz.supabase.co';
@@ -466,7 +507,50 @@ body::before {
       })[ch]);
     }
 
+    const karaokeDialog = document.getElementById('karaokeReadyDialog');
+    const karaokeDialogActions = document.getElementById('karaokeDialogActions');
+    const karaokeDialogError = document.getElementById('karaokeDialogError');
+    const karaokeDialogClock = document.getElementById('karaokeDialogClock');
+    const karaokeResponding = new Set();
+    const karaokeResolved = new Map();
+    let karaokeDialogId = null;
+    let lastKaraokeExpiryPoll = 0;
+
+    karaokeDialog.addEventListener('cancel', e => e.preventDefault());
+    document.getElementById('karaokeDialogReady').addEventListener('click', () => {
+      if (karaokeDialogId) respondKaraoke(karaokeDialogId, true, karaokeDialogActions);
+    });
+    document.getElementById('karaokeDialogCancel').addEventListener('click', () => {
+      if (karaokeDialogId) respondKaraoke(karaokeDialogId, false, karaokeDialogActions);
+    });
+
+    function syncKaraokeDialog() {
+      const song = myRequests.filter(x => x.catalog_kind === 'karaoke' &&
+        x.status === 'authorized' && x.deadline > performance.now() &&
+        !karaokeResolved.has(x.request_id)).sort((a,b) => a.deadline-b.deadline)[0];
+      if (!song) {
+        if (karaokeDialog.open) karaokeDialog.close();
+        karaokeDialogId = null;
+        delete karaokeDialogClock.dataset.deadline;
+        return;
+      }
+      if (karaokeDialogId !== song.request_id) {
+        karaokeDialogId = song.request_id;
+        karaokeDialogError.hidden = true;
+        karaokeDialogError.textContent = '';
+        document.getElementById('karaokeDialogArtist').textContent = song.artist || '';
+        document.getElementById('karaokeDialogTitle').textContent = song.title || '';
+      }
+      karaokeDialogClock.dataset.deadline = String(song.deadline);
+      karaokeDialogActions.querySelectorAll('button').forEach(b => b.disabled = karaokeResponding.has(song.request_id));
+      if (!karaokeDialog.open) {
+        karaokeDialog.showModal();
+        document.getElementById('karaokeDialogHeading').focus();
+      }
+    }
+
     function updateMine() {
+      syncKaraokeDialog();
       counterEl.textContent = `${myRequests.length} de 2`;
       mineEl.innerHTML = '';
 
@@ -490,21 +574,15 @@ body::before {
             remaining.dataset.deadline = String(song.deadline);
             info.append(' · ', remaining);
           }
-          if (['pending','authorized','accepted'].includes(song.status)) {
+          if (['pending','accepted'].includes(song.status)) {
             const actions = document.createElement('div');
             actions.style.cssText = 'display:flex;gap:6px;margin-top:6px';
             const cancel = document.createElement('button');
-            cancel.type = 'button'; cancel.className = 'request'; cancel.style.flex = '1';
+            cancel.type = 'button'; cancel.className = 'karaoke-cancel'; cancel.style.flex = '1';
+            cancel.disabled = karaokeResponding.has(song.request_id);
             cancel.textContent = 'Cancelar';
             cancel.onclick = () => respondKaraoke(song.request_id,false,actions);
             actions.append(cancel);
-            if (song.status === 'authorized') {
-              const ready = document.createElement('button');
-              ready.type = 'button'; ready.className = 'request karaoke-ready'; ready.style.flex = '1';
-              ready.textContent = 'Estoy listo';
-              ready.onclick = () => respondKaraoke(song.request_id,true,actions);
-              actions.append(ready);
-            }
             div.append(actions);
           }
         }
@@ -513,23 +591,43 @@ body::before {
     }
 
     async function respondKaraoke(id, ready, actions) {
+      if (karaokeResponding.has(id)) return;
+      karaokeResponding.add(id);
       actions.querySelectorAll('button').forEach(b=>b.disabled=true);
-      const {data,error} = await db.rpc('ahtv_karaoke_respond',{p_request_id:id,p_ready:ready});
-      if (error || !data) showMessage('La solicitud ya no está disponible o no se pudo actualizar.',true);
-      await loadMine();
+      try {
+        const {data,error} = await db.rpc('ahtv_karaoke_respond',{p_request_id:id,p_ready:ready});
+        if (error || data !== true) throw new Error('La solicitud ya no está disponible o no se pudo actualizar.');
+        karaokeResolved.set(id, ready);
+        myRequests = ready
+          ? myRequests.map(x => x.request_id === id ? {...x,status:'accepted'} : x)
+          : myRequests.filter(x => x.request_id !== id);
+      } catch (error) {
+        if (karaokeDialog.open && karaokeDialogId === id) {
+          karaokeDialogError.textContent = 'No se pudo actualizar. Comprueba tu conexión e inténtalo nuevamente.';
+          karaokeDialogError.hidden = false;
+        } else {
+          showMessage('No se pudo actualizar la solicitud.',true);
+        }
+      } finally {
+        karaokeResponding.delete(id);
+        updateMine();
+        await loadMine();
+      }
     }
     function tickKaraoke() {
       let refresh = false;
-      document.querySelectorAll('.karaoke-clock').forEach(el=>{
+      document.querySelectorAll('.karaoke-clock[data-deadline]').forEach(el=>{
         const sec = Math.max(0,Math.ceil((Number(el.dataset.deadline)-performance.now())/1000));
-        el.textContent = '00:'+String(sec).padStart(2,'0');
-        if (sec===60) el.textContent='01:00';
-        if (sec===0) {
-          el.closest('.mine-item')?.querySelectorAll('button').forEach(b=>b.disabled=true);
-          refresh=true;
-        }
+        el.textContent = sec >= 60 ? '01:00' : '00:'+String(sec).padStart(2,'0');
+        if (sec===0) refresh=true;
       });
-      if(refresh && !mineLoading) loadMine();
+      if (refresh) {
+        syncKaraokeDialog();
+        if (!mineLoading && performance.now()-lastKaraokeExpiryPoll > 1000) {
+          lastKaraokeExpiryPoll = performance.now();
+          loadMine();
+        }
+      }
     }
     setInterval(tickKaraoke,250);
     function updateRecent() {
@@ -562,7 +660,21 @@ body::before {
       if (mineResult.error) {
         console.error(mineResult.error);
       } else {
-        myRequests = (mineResult.data || []).map(x=>({...x, deadline:performance.now()+Number(x.remaining_seconds||0)*1000}));
+        const previous = new Map(myRequests.map(x => [x.request_id,x]));
+        const incoming = mineResult.data || [];
+        for (const [id, ready] of karaokeResolved) {
+          const item = incoming.find(x => x.request_id === id);
+          if (!item || (ready && item.status !== 'authorized')) karaokeResolved.delete(id);
+        }
+        myRequests = incoming.filter(x => !karaokeResolved.has(x.request_id) || karaokeResolved.get(x.request_id))
+          .map(x => {
+            const old = previous.get(x.request_id);
+            const deadline = performance.now()+Number(x.remaining_seconds||0)*1000;
+            return {...x,
+              status: karaokeResolved.get(x.request_id) && x.status==='authorized' ? 'accepted' : x.status,
+              deadline: x.status==='authorized' && old?.status==='authorized' ? Math.min(old.deadline,deadline) : deadline
+            };
+          });
         updateMine();
         tickKaraoke();
       }
@@ -656,14 +768,14 @@ body::before {
         const empty = document.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'No encontramos coincidencias.';
-        if (searchMode === 'karaoke') { resultsEl.append(empty); return; }
+        const suggestionKind = searchMode;
 
         const panel = document.createElement('div');
         panel.className = 'suggestion-panel';
 
         const prompt = document.createElement('div');
         prompt.className = 'suggestion-prompt';
-        prompt.textContent = '¿No encuentras tu canción? Puedes sugerirla para que AHtv la revise.';
+        prompt.textContent = suggestionKind === 'karaoke' ? '¿No encuentras tu karaoke? Sugiere la canción para cantar.' : '¿No encuentras tu canción? Puedes sugerirla para que AHtv la revise.';
 
         const openButton = document.createElement('button');
         openButton.type = 'button';
@@ -701,7 +813,7 @@ body::before {
 
           const help = document.createElement('div');
           help.className = 'suggestion-help';
-          help.textContent = 'La sugerencia no entra en la cola musical. La revisaremos antes de incorporarla a la biblioteca. Máximo cinco sugerencias diferentes cada 24 horas.';
+          help.textContent = 'La sugerencia no entra en la cola. La revisaremos antes de incorporarla a la biblioteca. Máximo cinco sugerencias diferentes cada 24 horas, entre música y karaoke.';
 
           const actions = document.createElement('div');
           actions.className = 'suggestion-actions';
@@ -743,10 +855,11 @@ body::before {
             showMessage('');
 
             try {
-              const { data, error } = await db.rpc('ahtv_sugerir_cancion', {
+              const { data, error } = await db.rpc('ahtv_sugerir_cancion_v2', {
                 p_artist: artistField.input.value.trim(),
                 p_title: titleField.input.value.trim(),
-                p_reference_url: linkField.input.value.trim() || null
+                p_reference_url: linkField.input.value.trim() || null,
+                p_kind: suggestionKind
               });
 
               if (error) {
