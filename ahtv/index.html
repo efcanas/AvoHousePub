@@ -180,7 +180,16 @@
       .access-form { flex-direction: column; }
       .access-form button { width: 100%; }
     }
-  </style>
+  
+    /* Coincidencias en el buscador: el texto original conserva sus tildes. */
+    .song-search-match {
+      background: rgba(184,255,57,.22);
+      color: #d3ff91;
+      border-radius: 3px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+</style>
 
 <style id="ahtv-static-background">
 html, body {
@@ -570,6 +579,39 @@ body::before {
       } finally { mineLoading = false; }
     }
 
+    function highlightSongMatch(value, query) {
+      const original = String(value ?? '').normalize('NFC');
+      const accents = 'áéíóúüàèìòùâêîôûäëïöãõ';
+      const plain = 'aeiouuaeiouaeiouaeioao';
+      const fold = char => Array.from(char.toLowerCase(), c => {
+        const index = accents.indexOf(c);
+        return index < 0 ? c : plain[index];
+      }).join('');
+      const needle = Array.from(String(query ?? '').trim().normalize('NFC'), fold).join('');
+      if (!needle) return escapeHtml(original);
+      let normalized = '';
+      const offsets = [];
+      let pos = 0;
+      for (const char of original) {
+        const part = fold(char);
+        for (let i = 0; i < part.length; i++) offsets.push([pos, pos + char.length]);
+        normalized += part;
+        pos += char.length;
+      }
+      let html = '', cursor = 0, from = 0;
+      for (let index = normalized.indexOf(needle, from); index !== -1; index = normalized.indexOf(needle, from)) {
+        const start = offsets[index][0];
+        const end = offsets[index + needle.length - 1][1];
+        if (start >= cursor) {
+          html += escapeHtml(original.slice(cursor, start));
+          html += '<mark class="song-search-match">' + escapeHtml(original.slice(start, end)) + '</mark>';
+          cursor = end;
+        }
+        from = index + needle.length;
+      }
+      return html + escapeHtml(original.slice(cursor));
+    }
+
     async function fetchSongs(query) {
       const q = query.trim();
       if (q.length < 2) return [];
@@ -755,8 +797,8 @@ body::before {
 
         div.innerHTML = `
           <div class="meta">
-            <div class="artist">${escapeHtml(song.artist)}</div>
-            <div class="title">${escapeHtml(song.title)}</div>
+            <div class="artist">${highlightSongMatch(song.artist, searchInput.value)}</div>
+            <div class="title">${highlightSongMatch(song.title, searchInput.value)}</div>
           </div>
           <button class="request" ${blocked ? 'disabled' : ''}>
             ${label}
@@ -780,7 +822,7 @@ body::before {
       showMessage('');
       const query = lastQuery, mode = searchMode;
       const songs = await fetchSongs(query);
-      if(query === lastQuery && mode === searchMode) renderResults(songs);
+      if(query === lastQuery && query === searchInput.value && mode === searchMode) renderResults(songs);
     }
 
     async function requestSong(song, button) {
@@ -887,6 +929,9 @@ body::before {
     });
 
     searchInput.addEventListener('input', () => {
+      resultsEl.querySelectorAll('.row .meta .artist, .row .meta .title').forEach(el => {
+        el.innerHTML = highlightSongMatch(el.textContent, searchInput.value);
+      });
       clearTimeout(searchTimer);
       searchTimer = setTimeout(doSearch, 280);
     });
