@@ -683,6 +683,11 @@
         </div>
 
         <div class="mode-setting">
+          <div class="mode-label">KARAOKE</div>
+          <div id="karaokeEnabledValue" class="mode-value">Cargando…</div>
+          <button id="karaokeEnabledBtn" class="primary" disabled>CAMBIAR</button>
+        </div>
+        <div class="mode-setting">
           <div class="mode-label">PUBLICIDAD</div>
           <div id="promoEnabledValue" class="mode-value">Cargando…</div>
           <div class="promo-controls">
@@ -851,6 +856,29 @@
 
   let currentRequestMode = "automatico";
   let requestsEnabled = true;
+  let karaokeEnabled = false;
+  const karaokeEnabledBtn = document.getElementById("karaokeEnabledBtn");
+  const karaokeEnabledValue = document.getElementById("karaokeEnabledValue");
+  function renderKaraokeEnabled(){
+    karaokeEnabledValue.textContent = karaokeEnabled ? "PERMITIDO" : "BLOQUEADO";
+    karaokeEnabledValue.classList.toggle("mode-value-on",karaokeEnabled);
+    karaokeEnabledValue.classList.toggle("mode-value-off",!karaokeEnabled);
+    karaokeEnabledBtn.textContent=karaokeEnabled?"BLOQUEAR":"PERMITIR";
+    karaokeEnabledBtn.disabled=false;
+  }
+  karaokeEnabledBtn.addEventListener("click",async()=>{
+    karaokeEnabledBtn.disabled=true;
+    const {data,error}=await db.rpc("ahtv_karaoke_set_enabled",{p_enabled:!karaokeEnabled});
+    if(error){showError(adminStatus,error.message);renderKaraokeEnabled();return;}
+    karaokeEnabled=data===true;renderKaraokeEnabled();
+  });
+  const isKaraoke = r => (Array.isArray(r.songs)?r.songs[0]:r.songs)?.catalog_kind === "karaoke";
+  function compareQueue(a,b){
+    if(isKaraoke(a)!==isKaraoke(b))return isKaraoke(a)?-1:1;
+    if(isKaraoke(a))return String(a.karaoke_confirmed_at||"").localeCompare(String(b.karaoke_confirmed_at||"")) || a.id.localeCompare(b.id);
+    return (a.queue_position??Number.MAX_SAFE_INTEGER)-(b.queue_position??Number.MAX_SAFE_INTEGER) ||
+      new Date(a.accepted_at||a.requested_at)-new Date(b.accepted_at||b.requested_at);
+  }
   let promoEnabled = true;
   let promoSongInterval = 5;
   let promoSaving = false;
@@ -1105,6 +1133,7 @@
       .from("songs")
       .select("id,artist,title")
       .eq("active", true)
+      .eq("catalog_kind","music")
       .or(filter)
       .order("artist", { ascending: true })
       .order("title", { ascending: true })
@@ -1580,7 +1609,7 @@
   async function loadRequestMode() {
     const { data, error } = await db
       .from("ahtv_settings")
-      .select("request_mode,requests_enabled,promo_enabled,promo_song_interval")
+      .select("request_mode,requests_enabled,promo_enabled,promo_song_interval,karaoke_enabled")
       .eq("id", 1)
       .maybeSingle();
 
@@ -1593,11 +1622,13 @@
       promoEnabledValueEl.textContent = "No disponible";
       promoEnabledBtn.disabled = true;
       promoIntervalInputEl.disabled = true;
+      karaokeEnabledValue.textContent="No disponible"; karaokeEnabledBtn.disabled=true;
       return;
     }
 
     currentRequestMode = data?.request_mode === "manual" ? "manual" : "automatico";
     requestsEnabled = data?.requests_enabled !== false;
+    karaokeEnabled=data?.karaoke_enabled===true;renderKaraokeEnabled();
     promoEnabled = data?.promo_enabled !== false;
     const storedPromoInterval = Number(data?.promo_song_interval);
     promoSongInterval = Number.isInteger(storedPromoInterval) &&
@@ -1902,8 +1933,8 @@
 
     const { data, error } = await db
       .from("requests")
-      .select("id,status,requested_at,accepted_at,started_at,queue_position,song_id,user_id,username_snapshot,songs(artist,title)")
-      .in("status", ["pending", "accepted", "playing"])
+      .select("id,status,requested_at,accepted_at,started_at,queue_position,song_id,user_id,username_snapshot,karaoke_confirmed_at,songs(artist,title,catalog_kind)")
+      .in("status", ["pending", "authorized", "accepted", "playing"])
       .order("requested_at", { ascending: true });
 
     if (error) {
@@ -1915,19 +1946,12 @@
       return;
     }
 
-    const pending = data.filter(r => r.status === "pending");
+    const pending = data.filter(r => r.status === "pending" || r.status === "authorized");
 
     const playing = data.filter(r => r.status === "playing");
     const acceptedQueue = data
       .filter(r => r.status === "accepted")
-      .sort((a, b) => {
-        const ap = a.queue_position ?? Number.MAX_SAFE_INTEGER;
-        const bp = b.queue_position ?? Number.MAX_SAFE_INTEGER;
-        if (ap !== bp) return ap - bp;
-
-        return new Date(a.accepted_at || a.requested_at) -
-               new Date(b.accepted_at || b.requested_at);
-      });
+      .sort(compareQueue);
 
     const queue = [...playing, ...acceptedQueue];
 
@@ -1979,7 +2003,9 @@
         const approve = document.createElement("button");
         approve.className = "primary";
         approve.textContent = "APROBAR";
-        approve.onclick = () => updateRequest(request.id, "accepted", approve, reject);
+        approve.onclick = () => isKaraoke(request) ? authorizeKaraoke(request.id,approve,reject) : updateRequest(request.id, "accepted", approve, reject);
+        if(request.status==="authorized"){approve.hidden=true;meta.textContent="KARAOKE · Esperando confirmación del cantante";}
+        else if(isKaraoke(request)){meta.textContent="KARAOKE · "+meta.textContent;}
 
         const reject = document.createElement("button");
         reject.className = "danger";
@@ -2068,7 +2094,15 @@
         remove.disabled = queueActionBusy;
         remove.onclick = () => cancelQueueRequest(request.id);
 
-        actions.append(up, down, remove);
+        if (isKaraoke(request)) {
+          meta.textContent = "KARAOKE · "+meta.textContent;
+          actions.append(remove);
+        } else {
+          up.disabled=queueActionBusy || index===0 || isKaraoke(acceptedQueue[index-1]);
+          up.onclick=()=>moveQueue(request.id,-1);
+          down.onclick=()=>moveQueue(request.id,1);
+          actions.append(up,down,remove);
+        }
         card.append(user, artist, title, meta, actions);
         queueEl.appendChild(card);
       });
@@ -2099,13 +2133,13 @@
     return true;
   }
 
-  async function moveQueue(index, direction) {
+  async function moveQueue(id, direction) {
     if (queueActionBusy) return;
 
     // Volver a consultar antes de modificar para evitar operar sobre una vista obsoleta.
     const { data, error } = await db
       .from("requests")
-      .select("id,status,queue_position,accepted_at,requested_at")
+      .select("id,status,queue_position,accepted_at,requested_at,karaoke_confirmed_at,songs(catalog_kind)")
       .eq("status", "accepted")
       .order("queue_position", { ascending: true, nullsFirst: false })
       .order("accepted_at", { ascending: true });
@@ -2118,13 +2152,13 @@
       return;
     }
 
-    const orderedIds = data.map(r => r.id);
-    const target = index + direction;
-
-    if (target < 0 || target >= orderedIds.length) return;
-
-    [orderedIds[index], orderedIds[target]] =
-      [orderedIds[target], orderedIds[index]];
+    const sorted=data.sort(compareQueue);
+    const karaokeIds=sorted.filter(isKaraoke).map(r=>r.id);
+    const musicIds=sorted.filter(r=>!isKaraoke(r)).map(r=>r.id);
+    const index=musicIds.indexOf(id), target=index+direction;
+    if(index<0 || target<0 || target>=musicIds.length)return;
+    [musicIds[index],musicIds[target]]=[musicIds[target],musicIds[index]];
+    const orderedIds=[...karaokeIds,...musicIds];
 
     if (await saveQueueOrder(orderedIds)) {
       await loadRequests();
@@ -2172,6 +2206,12 @@
     await loadRequests();
   }
 
+  async function authorizeKaraoke(id,approve,reject){
+    approve.disabled=true;reject.disabled=true;
+    const {data,error}=await db.rpc("ahtv_karaoke_authorize",{p_request_id:id});
+    if(error||!data){showError(adminStatus,error?.message||"Solicitud no disponible.");approve.disabled=false;reject.disabled=false;return;}
+    await loadRequests();
+  }
   async function updateRequest(id, newStatus, approveBtn, rejectBtn) {
     approveBtn.disabled = true;
     rejectBtn.disabled = true;
