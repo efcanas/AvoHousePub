@@ -243,7 +243,7 @@ body::before {
   color:var(--text); background:#171a20; border:1px solid rgba(184,255,57,.4);
   border-radius:18px; padding:20px; box-shadow:0 20px 70px rgba(0,0,0,.65);
 }
-#karaokeInstallDialog::backdrop { background:rgba(0,0,0,.76); backdrop-filter:blur(4px); }
+#karaokeInstallDialog::backdrop, #karaokePermissionDialog::backdrop { background:rgba(0,0,0,.76); backdrop-filter:blur(4px); }
 #karaokeInstallDialog h2 { font-size:19px; margin:0 0 8px; color:var(--accent); }
 #karaokeInstallDialog p { color:var(--muted); font-size:13px; line-height:1.45; margin:0 0 14px; }
 #karaokeInstallDialog ol { list-style:none; margin:0 0 15px; padding:0; display:grid; gap:9px; }
@@ -332,6 +332,12 @@ body::before {
     </ol>
     <button id="karaokeInstallClose" class="request" type="button" autofocus>ENTENDIDO</button>
   </dialog>
+  <dialog id="karaokePermissionDialog" aria-labelledby="karaokePermissionHeading" aria-describedby="karaokePermissionHelp" style="position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));max-width:calc(100% - 32px);max-height:calc(100% - 32px);overflow:auto;color:var(--text);background:#171a20;border:1px solid rgba(184,255,57,.4);border-radius:18px;padding:20px;box-shadow:0 20px 70px rgba(0,0,0,.65)">
+    <h2 id="karaokePermissionHeading" style="font-size:19px;margin:0 0 8px;color:var(--accent)">Habilitar avisos</h2>
+    <p id="karaokePermissionHelp" style="font-size:13px;line-height:1.45;color:var(--muted)">El navegador no permite solicitar de nuevo un permiso bloqueado.</p>
+    <ol id="karaokePermissionSteps" style="font-size:14px;line-height:1.5;padding-left:22px;margin:12px 0 16px"></ol>
+    <button id="karaokePermissionClose" class="request" type="button" style="width:100%">ENTENDIDO</button>
+  </dialog>
   <dialog id="karaokeReadyDialog" aria-labelledby="karaokeDialogHeading" aria-describedby="karaokeDialogHelp">
     <h2 id="karaokeDialogHeading" tabindex="-1" autofocus>¡Tu solicitud fue aprobada!</h2>
     <div id="karaokeDialogArtist" class="artist"></div>
@@ -413,6 +419,23 @@ body::before {
     let pushEnabled = false, pushBusy = false, pushPrepared = false;
     let pushPreparePromise = null;
     const installDialog = document.getElementById('karaokeInstallDialog');
+    const permissionDialog = document.getElementById('karaokePermissionDialog');
+    function showBlockedPushState() {
+      showPushState('El navegador tiene bloqueados los avisos. Te mostramos cómo habilitarlos.',false,false);
+      pushButton.textContent = 'CÓMO ACTIVAR';
+    }
+    function openPushPermissionGuide() {
+      const steps = document.getElementById('karaokePermissionSteps');
+      const instructions = isIOSDevice()
+        ? ['Abre Ajustes del dispositivo y entra en Notificaciones.','Busca AvoHouse y permite las notificaciones.','Regresa a AHtv y activa los avisos si todavía no están activos.']
+        : ['Abre avohousepub.com en Chrome. Si estás en la appweb, abre el sitio desde Chrome.','Pulsa el icono a la izquierda de la dirección, entra en Permisos y habilita Notificaciones.','Si siguen bloqueadas, comprueba en Ajustes de Android → Aplicaciones → Chrome → Notificaciones que estén permitidas.','Regresa a AHtv y pulsa ACTIVAR AVISOS.'];
+      steps.replaceChildren(...instructions.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
+      if (!permissionDialog.open && !document.getElementById('karaokeReadyDialog').open) permissionDialog.showModal();
+    }
+    document.getElementById('karaokePermissionClose').addEventListener('click',()=>{
+      permissionDialog.close();
+      prepareKaraokePush();
+    });
     const isIOSDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const isStandaloneApp = () => navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
@@ -501,7 +524,7 @@ body::before {
         return;
       }
       if (Notification.permission==='denied') {
-        showPushState('Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.',false,true);
+        showBlockedPushState();
         return;
       }
       // On Android the permission button remains available while initialization runs.
@@ -524,6 +547,11 @@ body::before {
         showPushState('Abre AHP en un navegador compatible con Web Push, como Chrome.',false,true);
         return;
       }
+      if (Notification.permission==='denied') {
+        showBlockedPushState();
+        openPushPermissionGuide();
+        return;
+      }
       const wasEnabled=pushEnabled;
       pushBusy=true;
       showPushState(wasEnabled?'Desactivando avisos…':'Activando avisos…',wasEnabled,true);
@@ -533,7 +561,8 @@ body::before {
         if (!wasEnabled && !isIOSDevice() && Notification.permission==='default') {
           const permission=await Notification.requestPermission();
           if (permission!=='granted') {
-            showPushState(permission==='denied'?'Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.':'Permiso no concedido. Pulsa ACTIVAR AVISOS para intentarlo nuevamente.',false,permission==='denied');
+            if (permission==='denied') showBlockedPushState();
+            else showPushState('Permiso no concedido. Pulsa ACTIVAR AVISOS para intentarlo nuevamente.',false);
             return;
           }
         }
@@ -551,12 +580,15 @@ body::before {
           showPushState('Avisos de karaoke activos en este dispositivo.',true);
         }
       } catch(error) {
-        if (Notification.permission==='denied') showPushState('Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.',false,true);
+        if (Notification.permission==='denied') showBlockedPushState();
         else showPushState('No fue posible '+(wasEnabled?'desactivar':'activar')+' los avisos. '+(error.message||'Inténtalo nuevamente.'),wasEnabled);
       } finally {
         pushBusy=false;
-        pushButton.disabled=Notification.permission==='denied';
-        pushButton.textContent=pushEnabled?'DESACTIVAR':'ACTIVAR AVISOS';
+        if (Notification.permission==='denied') showBlockedPushState();
+        else {
+          pushButton.disabled=false;
+          pushButton.textContent=pushEnabled?'DESACTIVAR':'ACTIVAR AVISOS';
+        }
       }
     });
 
@@ -576,6 +608,7 @@ body::before {
     }
     document.addEventListener('visibilitychange',refreshKaraokeOnReturn);
     window.addEventListener('pageshow',refreshKaraokeOnReturn);
+    window.addEventListener('focus',refreshKaraokeOnReturn);
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{
       if (e.data?.type==='AH_KARAOKE_OPEN' && currentUser) loadMine();
     });
@@ -765,6 +798,7 @@ body::before {
       karaokeDialogActions.querySelectorAll('button').forEach(b => b.disabled = karaokeResponding.has(song.request_id));
       if (!karaokeDialog.open) {
         if (installDialog.open) installDialog.close();
+        if (permissionDialog.open) permissionDialog.close();
         karaokeDialog.showModal();
         document.getElementById('karaokeDialogHeading').focus();
       }
