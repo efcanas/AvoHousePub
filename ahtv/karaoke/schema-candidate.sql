@@ -398,7 +398,8 @@ BEGIN
    ELSIF (OLD.status='authorized' AND NEW.status='expired' AND OLD.karaoke_expires_at <= clock_timestamp())
       OR (OLD.status IN ('pending','authorized','accepted') AND NEW.status IN ('cancelled','rejected'))
       OR (OLD.status='accepted' AND NEW.status='playing' AND OLD.karaoke_confirmed_at IS NOT NULL)
-      OR (OLD.status='playing' AND NEW.status IN ('played','rejected')) THEN
+      OR (OLD.status='playing' AND NEW.status IN ('played','rejected'))
+      OR (OLD.status='playing' AND NEW.status='accepted' AND OLD.karaoke_confirmed_at IS NOT NULL AND (auth.role()='service_role' OR current_setting('role',true)='service_role')) THEN
       NULL;
    ELSE RAISE EXCEPTION 'Transición de karaoke no permitida: % → %', OLD.status, NEW.status;
    END IF;
@@ -435,6 +436,35 @@ BEGIN
  END IF;
  RETURN FOUND;
 END $$;
+-- Toma atómica en la frontera entre canciones. El identificador temporal
+-- permite verificar/reintentar una respuesta perdida sin reservar otra pista.
+CREATE FUNCTION public.ahtv_karaoke_claim(p_started_at timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $
+DECLARE v_id uuid; v_result jsonb;
+BEGIN
+ IF p_started_at IS NULL THEN RAISE EXCEPTION 'Falta identificador de toma'; END IF;
+ PERFORM pg_advisory_xact_lock(847262);
+ SELECT r.id INTO v_id FROM public.requests r
+ JOIN public.songs s ON s.id=r.song_id
+ WHERE r.status='playing' AND r.started_at=p_started_at
+ AND s.catalog_kind='karaoke' AND r.karaoke_confirmed_at IS NOT NULL
+ LIMIT 1;
+ IF v_id IS NULL THEN
+   SELECT r.id INTO v_id FROM public.requests r
+   JOIN public.songs s ON s.id=r.song_id
+   WHERE r.status='accepted' AND r.karaoke_confirmed_at IS NOT NULL
+   AND s.catalog_kind='karaoke'
+   ORDER BY r.karaoke_confirmed_at,r.id LIMIT 1 FOR UPDATE OF r;
+   IF v_id IS NULL THEN RETURN NULL; END IF;
+   UPDATE public.requests SET status='playing',started_at=p_started_at WHERE id=v_id AND status='accepted';
+   IF NOT FOUND THEN RETURN NULL; END IF;
+ END IF;
+ SELECT jsonb_build_object('request',to_jsonb(r),'song',to_jsonb(s))
+ INTO v_result FROM public.requests r JOIN public.songs s ON s.id=r.song_id WHERE r.id=v_id;
+ RETURN v_result;
+END $;
+REVOKE ALL ON FUNCTION public.ahtv_karaoke_claim(timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ahtv_karaoke_claim(timestamptz) TO service_role;
 -- El puente ejecutará este barrido incluso si el cliente cierra AHP.
 CREATE FUNCTION public.ahtv_karaoke_expire() RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE n integer;
