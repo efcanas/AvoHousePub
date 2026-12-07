@@ -730,6 +730,51 @@
     }
 
 
+    /* Espaciado compacto únicamente en solicitudes pendientes. */
+    #pendingRequestsCard {
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    #requests {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    #requests > .card {
+      margin: 0;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    #requests .request-user {
+      line-height: 1.25;
+      margin-bottom: 2px;
+    }
+
+    #requests .song-title {
+      margin-top: 2px;
+    }
+
+    #requests .pending-actions {
+      margin-top: 8px;
+    }
+
+    #requests .pending-actions button {
+      padding-top: 8px;
+      padding-bottom: 8px;
+      min-height: 34px;
+    }
+
+    @media (max-width: 640px) {
+      #pendingRequestsCard,
+      #requests > .card {
+        padding-top: 10px;
+        padding-bottom: 10px;
+      }
+    }
+
     #requests .request-user,
     #queue .request-user,
     #history .request-user {
