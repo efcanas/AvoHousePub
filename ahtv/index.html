@@ -4,6 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AHtv · Solicita tu canción</title>
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../LogoPrincipal.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#101114">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     // El QR incluye la clave en la URL. Guardarla antes de que app.js gestione
@@ -232,6 +237,19 @@ body::before {
 #karaokePushPanel[data-enabled="true"] #karaokePushInfo { color:var(--accent); }
 #karaokePushPanel[data-enabled="true"] #karaokePushButton { background:transparent; color:var(--muted); border:1px solid var(--line); }
 #karaokePushPanel[data-enabled="true"] #karaokePushButton:disabled { opacity:.5; }
+#karaokeInstallDialog {
+  position:fixed; inset:0; margin:auto; width:min(420px, calc(100% - 32px));
+  max-width:calc(100% - 32px); max-height:calc(100% - 32px); overflow:auto;
+  color:var(--text); background:#171a20; border:1px solid rgba(184,255,57,.4);
+  border-radius:18px; padding:20px; box-shadow:0 20px 70px rgba(0,0,0,.65);
+}
+#karaokeInstallDialog::backdrop { background:rgba(0,0,0,.76); backdrop-filter:blur(4px); }
+#karaokeInstallDialog h2 { font-size:19px; margin:0 0 8px; color:var(--accent); }
+#karaokeInstallDialog p { color:var(--muted); font-size:13px; line-height:1.45; margin:0 0 14px; }
+#karaokeInstallDialog ol { list-style:none; margin:0 0 15px; padding:0; display:grid; gap:9px; }
+#karaokeInstallDialog li { display:flex; align-items:center; gap:11px; font-size:14px; line-height:1.4; }
+#karaokeInstallDialog li svg { width:27px; height:27px; flex:none; color:var(--accent); }
+#karaokeInstallClose { width:100%; }
 @media (max-width:350px) { #karaokePushPanel { flex-wrap:wrap; } }
 .karaoke-cancel {
   border: 1px solid #ff5d5d;
@@ -304,6 +322,16 @@ body::before {
 
     <div class="tiny">AHtv · AvoHouse</div>
   </main>
+  <dialog id="karaokeInstallDialog" aria-labelledby="karaokeInstallHeading" aria-describedby="karaokeInstallHelp">
+    <h2 id="karaokeInstallHeading">Instalar AHP</h2>
+    <p id="karaokeInstallHelp">Agrega AvoHouse a tu pantalla de inicio para recibir avisos de karaoke. Es gratis y opcional.</p>
+    <ol>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg><span>1. Abre <strong>Compartir</strong> en tu navegador. Si no aparece, abre esta página en Safari.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg><span>2. Elige <strong>Agregar a pantalla de inicio</strong>.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>3. Pulsa <strong>Agregar</strong> (activa «Abrir como app web» si aparece), abre AHP desde su icono y activa los avisos en Para cantar.</span></li>
+    </ol>
+    <button id="karaokeInstallClose" class="request" type="button" autofocus>ENTENDIDO</button>
+  </dialog>
   <dialog id="karaokeReadyDialog" aria-labelledby="karaokeDialogHeading" aria-describedby="karaokeDialogHelp">
     <h2 id="karaokeDialogHeading" tabindex="-1" autofocus>¡Tu solicitud fue aprobada!</h2>
     <div id="karaokeDialogArtist" class="artist"></div>
@@ -384,6 +412,16 @@ body::before {
     let pushRegistration = null, pushSubscription = null, pushKey = null;
     let pushEnabled = false, pushBusy = false, pushPrepared = false;
     let pushPreparePromise = null;
+    const installDialog = document.getElementById('karaokeInstallDialog');
+    const isIOSDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+    const isStandaloneApp = () => navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
+    const needsIOSInstall = () => isIOSDevice() && !isStandaloneApp();
+    document.getElementById('karaokeInstallClose').addEventListener('click',()=>installDialog.close());
+    installDialog.addEventListener('click',e=>{ if(e.target===installDialog) {
+      const r=installDialog.getBoundingClientRect();
+      if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) installDialog.close();
+    }});
 
     function renderKaraokePushPanel() {
       pushPanel.hidden = searchMode !== 'karaoke' || !karaokeEnabled || !requestsEnabled || !hasVenueAccess;
@@ -416,10 +454,10 @@ body::before {
     function prepareKaraokePush() {
       if (pushPreparePromise) return pushPreparePromise;
       if (pushBusy || !currentUser || searchMode !== 'karaoke') return Promise.resolve();
-      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-      const standalone = navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
-      if (ios && !standalone) {
-        showPushState('En iPhone o iPad, añade AHP a la pantalla de inicio y ábrelo desde su icono para activar los avisos.',false,true);
+      if (needsIOSInstall()) {
+        pushPrepared = false;
+        showPushState('Instala AHP para recibir avisos de karaoke en tu iPhone o iPad.',false);
+        pushButton.textContent = 'INSTALAR AHP';
         return Promise.resolve();
       }
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -452,6 +490,10 @@ body::before {
 
     pushButton.addEventListener('click',async()=>{
       if (pushBusy) return;
+      if (needsIOSInstall()) {
+        if (!installDialog.open && !document.getElementById('karaokeReadyDialog').open) installDialog.showModal();
+        return;
+      }
       if (!pushPrepared) { await prepareKaraokePush(); return; }
       const wasEnabled = pushEnabled;
       pushBusy = true;
@@ -462,7 +504,17 @@ body::before {
           // Preserve the browser subscription: an administrator might also use it.
           showPushState('Avisos desactivados. Puedes activarlos nuevamente cuando quieras.',false);
         } else {
-          // subscribe starts inside the actual button gesture, before network calls.
+          // Android: prompt directly from the user's gesture, without visiting settings.
+          // iOS standalone: subscribe itself starts inside the gesture.
+          if (!isIOSDevice() && Notification.permission === 'default') {
+            const permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+              showPushState(permission==='denied'
+                ? 'Los avisos están bloqueados. Puedes habilitarlos desde los ajustes de notificaciones.'
+                : 'Puedes activar los avisos cuando quieras.',false,permission==='denied');
+              return;
+            }
+          }
           const subscription = pushSubscription || await pushRegistration.pushManager.subscribe({
             userVisibleOnly:true,applicationServerKey:pushKey
           });
@@ -686,6 +738,7 @@ body::before {
       karaokeDialogClock.dataset.deadline = String(song.deadline);
       karaokeDialogActions.querySelectorAll('button').forEach(b => b.disabled = karaokeResponding.has(song.request_id));
       if (!karaokeDialog.open) {
+        if (installDialog.open) installDialog.close();
         karaokeDialog.showModal();
         document.getElementById('karaokeDialogHeading').focus();
       }
