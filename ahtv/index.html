@@ -205,6 +205,7 @@ body::before {
   position: relative;
   z-index: 1;
 }
+#searchModes button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:1px; }
 </style>
 
 </head>
@@ -238,7 +239,7 @@ body::before {
         <div id="accessStatus" class="msg" role="status" aria-live="polite" hidden></div>
       </div>
       <div id="accessActive" class="access-active" hidden>Acceso habilitado. Podrás solicitar música hasta la próxima rotación de clave.</div>
-      <strong>Buscar canción</strong>
+      <div id="searchModes" style="display:flex;gap:8px;margin:6px 0 10px"><button type="button" class="request" id="listenMode" aria-pressed="true" style="flex:1">Para oír</button><button type="button" class="request" id="singMode" aria-pressed="false" style="flex:1" disabled>Para cantar</button></div><strong id="searchLabel">Buscar canción</strong>
       <div class="search">
         <input id="search" type="search" autocomplete="off" placeholder="Artista o canción…" aria-label="Buscar artista o canción" />
       </div>
@@ -286,6 +287,23 @@ body::before {
     let myRequests = [];
     let recentSongs = [];
     let requestsEnabled = true;
+    let karaokeEnabled = false;
+    let searchMode = 'music';
+    const listenMode = document.getElementById('listenMode');
+    const singMode = document.getElementById('singMode');
+    let mineLoading = false;
+    function setSearchMode(mode) {
+      if (mode === 'karaoke' && !karaokeEnabled) return;
+      searchMode = mode;
+      listenMode.setAttribute('aria-pressed', String(mode === 'music'));
+      singMode.setAttribute('aria-pressed', String(mode === 'karaoke'));
+      document.getElementById('searchLabel').textContent = mode === 'karaoke' ? '¿Qué quieres cantar?' : 'Buscar canción';
+      resultsEl.innerHTML = '';
+      renderRequestAvailability();
+      doSearch();
+    }
+    listenMode.addEventListener('click', () => setSearchMode('music'));
+    singMode.addEventListener('click', () => setSearchMode('karaoke'));
     let searchTimer = null;
     let lastQuery = '';
     let currentUser = null;
@@ -301,11 +319,13 @@ body::before {
 
     function renderRequestAvailability() {
       const canSearch = requestsEnabled && hasVenueAccess;
+      singMode.disabled = !karaokeEnabled || !canSearch;
+      listenMode.disabled = !canSearch;
       searchInput.disabled = !canSearch;
       searchInput.placeholder = !requestsEnabled
         ? 'Solicitudes no habilitadas'
         : hasVenueAccess
-          ? 'Artista o canción…'
+          ? (searchMode === 'karaoke' ? '¿Qué quieres cantar?' : 'Artista o canción…')
           : 'Valida el acceso para solicitar música';
       searchInput.setAttribute(
         'aria-label',
@@ -343,6 +363,9 @@ body::before {
         return;
       }
       requestsEnabled = data !== false;
+      const ks = await db.from('ahtv_settings').select('karaoke_enabled').eq('id', 1).maybeSingle();
+      karaokeEnabled = !ks.error && ks.data?.karaoke_enabled === true;
+      if (!karaokeEnabled && searchMode === 'karaoke') setSearchMode('music');
       renderRequestAvailability();
       if (lastQuery) {
         const songs = await fetchSongs(lastQuery);
@@ -447,10 +470,59 @@ body::before {
         const div = document.createElement('div');
         div.className = 'mine-item';
         div.innerHTML = `<div class="artist">${escapeHtml(song.artist)}</div><div class="title">${escapeHtml(song.title)}</div>`;
+        if (song.catalog_kind === 'karaoke') {
+          const info = document.createElement('div');
+          info.className = 'hint';
+          info.textContent = ({pending:'Karaoke · pendiente de aprobación',authorized:'Solicitud aprobada',accepted:'Preparado para cantar',playing:'En reproducción'})[song.status] || 'Karaoke';
+          div.appendChild(info);
+          if (song.status === 'authorized') {
+            const remaining = document.createElement('span');
+            remaining.className = 'karaoke-clock';
+            remaining.dataset.deadline = String(song.deadline);
+            info.append(' · ', remaining);
+          }
+          if (['pending','authorized','accepted'].includes(song.status)) {
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;gap:6px;margin-top:6px';
+            const cancel = document.createElement('button');
+            cancel.type = 'button'; cancel.className = 'request'; cancel.style.flex = '1';
+            cancel.textContent = 'Cancelar';
+            cancel.onclick = () => respondKaraoke(song.request_id,false,actions);
+            actions.append(cancel);
+            if (song.status === 'authorized') {
+              const ready = document.createElement('button');
+              ready.type = 'button'; ready.className = 'request karaoke-ready'; ready.style.flex = '1';
+              ready.textContent = 'Estoy listo';
+              ready.onclick = () => respondKaraoke(song.request_id,true,actions);
+              actions.append(ready);
+            }
+            div.append(actions);
+          }
+        }
         mineEl.appendChild(div);
       }
     }
 
+    async function respondKaraoke(id, ready, actions) {
+      actions.querySelectorAll('button').forEach(b=>b.disabled=true);
+      const {data,error} = await db.rpc('ahtv_karaoke_respond',{p_request_id:id,p_ready:ready});
+      if (error || !data) showMessage('La solicitud ya no está disponible o no se pudo actualizar.',true);
+      await loadMine();
+    }
+    function tickKaraoke() {
+      let refresh = false;
+      document.querySelectorAll('.karaoke-clock').forEach(el=>{
+        const sec = Math.max(0,Math.ceil((Number(el.dataset.deadline)-performance.now())/1000));
+        el.textContent = '00:'+String(sec).padStart(2,'0');
+        if (sec===60) el.textContent='01:00';
+        if (sec===0) {
+          el.closest('.mine-item')?.querySelectorAll('button').forEach(b=>b.disabled=true);
+          refresh=true;
+        }
+      });
+      if(refresh && !mineLoading) loadMine();
+    }
+    setInterval(tickKaraoke,250);
     function updateRecent() {
       recentEl.innerHTML = '';
 
@@ -468,11 +540,11 @@ body::before {
     }
 
     async function loadMine() {
-      if (!currentUser) return;
+      if (!currentUser || mineLoading) return;
+      mineLoading = true;
+      try {
       const [mineResult, recentResult] = await Promise.all([
-        db.rpc('ahtv_mis_solicitudes_usuario', {
-          p_user_id: currentUser.id
-        }),
+        db.rpc('ahtv_mis_solicitudes_v2'),
         db.rpc('ahtv_escuchadas_recientemente_usuario', {
           p_user_id: currentUser.id
         })
@@ -481,8 +553,9 @@ body::before {
       if (mineResult.error) {
         console.error(mineResult.error);
       } else {
-        myRequests = mineResult.data || [];
+        myRequests = (mineResult.data || []).map(x=>({...x, deadline:performance.now()+Number(x.remaining_seconds||0)*1000}));
         updateMine();
+        tickKaraoke();
       }
 
       if (recentResult.error) {
@@ -494,6 +567,7 @@ body::before {
 
       const songs = lastQuery ? await fetchSongs(lastQuery) : [];
       renderResults(songs);
+      } finally { mineLoading = false; }
     }
 
     async function fetchSongs(query) {
@@ -505,8 +579,9 @@ body::before {
 
       const { data, error } = await db
         .from('songs')
-        .select('id,artist,title')
+        .select('id,artist,title,catalog_kind')
         .eq('active', true)
+        .eq('catalog_kind', searchMode)
         .or(filter)
         .order('artist', { ascending: true })
         .order('title', { ascending: true })
@@ -548,6 +623,7 @@ body::before {
         const empty = document.createElement('div');
         empty.className = 'empty';
         empty.textContent = 'No encontramos coincidencias.';
+        if (searchMode === 'karaoke') { resultsEl.append(empty); return; }
 
         const panel = document.createElement('div');
         panel.className = 'suggestion-panel';
@@ -711,8 +787,9 @@ body::before {
         return;
       }
       showMessage('');
-      const songs = await fetchSongs(lastQuery);
-      renderResults(songs);
+      const query = lastQuery, mode = searchMode;
+      const songs = await fetchSongs(query);
+      if(query === lastQuery && mode === searchMode) renderResults(songs);
     }
 
     async function requestSong(song, button) {
@@ -766,8 +843,7 @@ body::before {
         return;
       }
 
-      myRequests.push({ song_id: song.id, artist: song.artist, title: song.title });
-      updateMine();
+      await loadMine();
 
       // Limpiar la búsqueda tras enviar correctamente la solicitud
       // y devolver el foco para facilitar la selección de otra canción.
