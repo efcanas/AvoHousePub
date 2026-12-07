@@ -435,15 +435,31 @@ body::before {
       pushButton.disabled = disabled || pushBusy;
     }
 
+    function pushTimeout(promise, ms, message) {
+      let timer;
+      return Promise.race([promise,new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(new Error(message)),ms);
+      })]).finally(()=>clearTimeout(timer));
+    }
+
     async function karaokePushCall(action, data = {}) {
-      const {data:sessionData,error:sessionError} = await db.auth.getSession();
+      const {data:sessionData,error:sessionError} = await pushTimeout(db.auth.getSession(),8000,'No se pudo consultar tu sesión.');
       if (sessionError || !sessionData.session) throw new Error('Inicia sesión nuevamente.');
-      const result = await db.functions.invoke('karaoke-push', {
-        headers:{Authorization:'Bearer '+sessionData.session.access_token},
-        body:{action,...data}
-      });
-      if (result.error || result.data?.ok !== true) throw new Error('No se pudo actualizar el servicio de avisos.');
-      return result.data;
+      const controller = new AbortController();
+      const timer = setTimeout(()=>controller.abort(),10000);
+      try {
+        const response = await fetch(SUPABASE_URL+'/functions/v1/karaoke-push',{
+          method:'POST',headers:{Authorization:'Bearer '+sessionData.session.access_token,apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+          body:JSON.stringify({action,...data}),signal:controller.signal
+        });
+        const result = await response.json().catch(()=>null);
+        if (!response.ok || result?.ok !== true) throw new Error(result?.message || 'El servidor de avisos respondió con un error ('+response.status+').');
+        return result;
+      } catch(error) {
+        if (error.name==='AbortError') throw new Error('El servidor de avisos no respondió. Inténtalo nuevamente.');
+        if (error instanceof TypeError) throw new Error('No se pudo conectar con el servicio de avisos.');
+        throw error;
+      } finally { clearTimeout(timer); }
     }
 
     function decodePushKey(key) {
@@ -451,41 +467,51 @@ body::before {
       return Uint8Array.from(atob(value+'='.repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));
     }
 
-    function prepareKaraokePush() {
+    function pushSupported() {
+      return window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    }
+
+    function ensureKaraokePushPrepared() {
+      if (pushPrepared) return Promise.resolve();
       if (pushPreparePromise) return pushPreparePromise;
-      if (pushBusy || !currentUser || searchMode !== 'karaoke') return Promise.resolve();
+      pushPreparePromise = (async()=>{
+        pushRegistration = await pushTimeout(navigator.serviceWorker.register('../sw.js'),10000,'No se pudo preparar el navegador para los avisos.');
+        pushRegistration = await pushTimeout(navigator.serviceWorker.ready,10000,'El servicio de avisos del navegador no inició.');
+        pushSubscription = await pushTimeout(pushRegistration.pushManager.getSubscription(),6000,'No se pudo consultar la suscripción del navegador.');
+        const keyResult = await karaokePushCall('get_public_key');
+        pushKey = decodePushKey(keyResult.publicKey);
+        if (pushKey.length!==65 || pushKey[0]!==4) throw new Error('La clave de avisos no es válida.');
+        const state = pushSubscription ? await karaokePushCall('status',{endpoint:pushSubscription.endpoint}) : {enabled:false};
+        pushEnabled = !!state.enabled;
+        pushPrepared = true;
+      })().finally(()=>{pushPreparePromise=null;});
+      return pushPreparePromise;
+    }
+
+    async function prepareKaraokePush() {
+      if (pushBusy || !currentUser || searchMode !== 'karaoke') return;
       if (needsIOSInstall()) {
-        pushPrepared = false;
+        pushPrepared=false;
         showPushState('Instala AHP para recibir avisos de karaoke en tu iPhone o iPad.',false);
-        pushButton.textContent = 'INSTALAR AHP';
-        return Promise.resolve();
+        pushButton.textContent='INSTALAR AHP';
+        return;
       }
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        showPushState('Este navegador no admite avisos Web Push. La confirmación seguirá apareciendo en AHtv.',false,true);
-        return Promise.resolve();
+      if (!pushSupported()) {
+        showPushState('Este navegador no admite avisos Web Push. Prueba abrir AHP en Chrome o en un navegador compatible.',false,true);
+        return;
       }
       if (Notification.permission==='denied') {
-        showPushState('Los avisos están bloqueados. Puedes habilitarlos desde los ajustes de notificaciones.',false,true);
-        return Promise.resolve();
+        showPushState('Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.',false,true);
+        return;
       }
-      showPushState('Comprobando avisos de karaoke…',false,true);
-      pushPreparePromise = (async()=>{
-        try {
-          pushRegistration = await navigator.serviceWorker.register('../sw.js');
-          await navigator.serviceWorker.ready;
-          pushSubscription = await pushRegistration.pushManager.getSubscription();
-          const keyResult = await karaokePushCall('get_public_key');
-          pushKey = decodePushKey(keyResult.publicKey);
-          if (pushKey.length!==65 || pushKey[0]!==4) throw new Error('Clave no válida');
-          const state = pushSubscription ? await karaokePushCall('status',{endpoint:pushSubscription.endpoint}) : {enabled:false};
-          pushPrepared = true;
-          showPushState(state.enabled ? 'Avisos de karaoke activos en este dispositivo.' : 'Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',!!state.enabled);
-        } catch {
-          pushPrepared = false;
-          showPushState('No se pudieron comprobar los avisos. Vuelve a intentarlo.',false,false);
-        } finally { pushPreparePromise = null; }
-      })();
-      return pushPreparePromise;
+      // On Android the permission button remains available while initialization runs.
+      showPushState('Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',pushEnabled,isIOSDevice()&&!pushPrepared);
+      try {
+        await ensureKaraokePushPrepared();
+        if (!pushBusy) showPushState(pushEnabled?'Avisos de karaoke activos en este dispositivo.':'Recibe un aviso cuando aprueben tu solicitud de karaoke, incluso fuera de AHtv.',pushEnabled);
+      } catch(error) {
+        if (!pushBusy) showPushState('No se pudo preparar el servicio. '+error.message,false);
+      }
     }
 
     pushButton.addEventListener('click',async()=>{
@@ -494,43 +520,43 @@ body::before {
         if (!installDialog.open && !document.getElementById('karaokeReadyDialog').open) installDialog.showModal();
         return;
       }
-      if (!pushPrepared) { await prepareKaraokePush(); return; }
-      const wasEnabled = pushEnabled;
-      pushBusy = true;
-      pushButton.disabled = true;
+      if (!pushSupported()) {
+        showPushState('Abre AHP en un navegador compatible con Web Push, como Chrome.',false,true);
+        return;
+      }
+      const wasEnabled=pushEnabled;
+      pushBusy=true;
+      showPushState(wasEnabled?'Desactivando avisos…':'Activando avisos…',wasEnabled,true);
+      pushButton.textContent=wasEnabled?'DESACTIVANDO…':'ACTIVANDO…';
       try {
+        // Ask permission immediately from the click, not after any network request.
+        if (!wasEnabled && !isIOSDevice() && Notification.permission==='default') {
+          const permission=await Notification.requestPermission();
+          if (permission!=='granted') {
+            showPushState(permission==='denied'?'Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.':'Permiso no concedido. Pulsa ACTIVAR AVISOS para intentarlo nuevamente.',false,permission==='denied');
+            return;
+          }
+        }
+        if (!pushPrepared) await ensureKaraokePushPrepared();
         if (wasEnabled) {
           if (pushSubscription) await karaokePushCall('unsubscribe',{endpoint:pushSubscription.endpoint});
-          // Preserve the browser subscription: an administrator might also use it.
           showPushState('Avisos desactivados. Puedes activarlos nuevamente cuando quieras.',false);
         } else {
-          // Android: prompt directly from the user's gesture, without visiting settings.
-          // iOS standalone: subscribe itself starts inside the gesture.
-          if (!isIOSDevice() && Notification.permission === 'default') {
-            const permission = await Notification.requestPermission();
-            if (permission !== 'granted') {
-              showPushState(permission==='denied'
-                ? 'Los avisos están bloqueados. Puedes habilitarlos desde los ajustes de notificaciones.'
-                : 'Puedes activar los avisos cuando quieras.',false,permission==='denied');
-              return;
-            }
-          }
-          const subscription = pushSubscription || await pushRegistration.pushManager.subscribe({
+          if (Notification.permission==='denied') throw new Error('El navegador bloqueó el permiso.');
+          const subscription=pushSubscription || await pushTimeout(pushRegistration.pushManager.subscribe({
             userVisibleOnly:true,applicationServerKey:pushKey
-          });
-          pushSubscription = subscription;
+          }),20000,'El navegador no pudo completar la suscripción. Inténtalo nuevamente.');
+          pushSubscription=subscription;
           await karaokePushCall('subscribe',{subscription:subscription.toJSON()});
           showPushState('Avisos de karaoke activos en este dispositivo.',true);
         }
-      } catch {
-        if (Notification.permission==='denied') {
-          showPushState('Los avisos están bloqueados. Habilítalos desde los ajustes de notificaciones.',false,true);
-        } else {
-          showPushState('No fue posible '+(wasEnabled?'desactivar':'activar')+' los avisos. Inténtalo nuevamente.',wasEnabled);
-        }
+      } catch(error) {
+        if (Notification.permission==='denied') showPushState('Los avisos están bloqueados. Permítelos desde los ajustes del sitio en el navegador.',false,true);
+        else showPushState('No fue posible '+(wasEnabled?'desactivar':'activar')+' los avisos. '+(error.message||'Inténtalo nuevamente.'),wasEnabled);
       } finally {
-        pushBusy = false;
-        pushButton.disabled = Notification.permission==='denied';
+        pushBusy=false;
+        pushButton.disabled=Notification.permission==='denied';
+        pushButton.textContent=pushEnabled?'DESACTIVAR':'ACTIVAR AVISOS';
       }
     });
 
