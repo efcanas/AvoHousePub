@@ -31,6 +31,7 @@ begin
   end if;
 
   IF EXISTS (SELECT 1 FROM public.songs s WHERE s.id = NEW.song_id AND s.catalog_kind = 'karaoke') THEN
+    IF NOT EXISTS (SELECT 1 FROM public.songs s WHERE s.id=NEW.song_id AND s.active) THEN RAISE EXCEPTION 'La pista de karaoke no está disponible.'; END IF;
     IF NOT EXISTS (SELECT 1 FROM public.ahtv_settings WHERE id=1 AND karaoke_enabled AND requests_enabled) THEN
       RAISE EXCEPTION 'El karaoke no está habilitado.';
     END IF;
@@ -375,18 +376,20 @@ $function$
 ;
 
 -- Guardar el orden de confirmación y prohibir aprobación directa como música.
-CREATE FUNCTION public.ahtv_karaoke_guard() RETURNS trigger LANGUAGE plpgsql
+CREATE FUNCTION public.ahtv_karaoke_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = '' AS $$
 BEGIN
- IF NOT EXISTS(SELECT 1 FROM public.songs WHERE id=NEW.song_id AND catalog_kind='karaoke') THEN RETURN NEW; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.songs WHERE id IN (OLD.song_id,NEW.song_id) AND catalog_kind='karaoke') THEN RETURN NEW; END IF;
  IF NEW.song_id IS DISTINCT FROM OLD.song_id OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
    RAISE EXCEPTION 'No se puede cambiar el cantante o la pista.';
  END IF;
  IF NEW.status IS DISTINCT FROM OLD.status THEN
    IF OLD.status='pending' AND NEW.status='authorized' THEN
+      IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.admin_users WHERE user_id=auth.uid()) THEN RAISE EXCEPTION 'No autorizado' USING ERRCODE='42501'; END IF;
       NEW.karaoke_expires_at := clock_timestamp() + interval '60 seconds';
       NEW.karaoke_confirmed_at := NULL; NEW.queue_position := NULL;
    ELSIF OLD.status='authorized' AND NEW.status='accepted' AND OLD.karaoke_expires_at > clock_timestamp() THEN
+      IF auth.uid() IS NULL OR auth.uid() IS DISTINCT FROM OLD.user_id THEN RAISE EXCEPTION 'Solo el cantante puede confirmar' USING ERRCODE='42501'; END IF;
       NEW.karaoke_confirmed_at := clock_timestamp(); NEW.accepted_at := NEW.karaoke_confirmed_at;
    ELSIF (OLD.status='authorized' AND NEW.status='expired' AND OLD.karaoke_expires_at <= clock_timestamp())
       OR (OLD.status IN ('pending','authorized','accepted') AND NEW.status IN ('cancelled','rejected'))
