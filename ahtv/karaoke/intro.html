@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AHtv · Karaoke</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:#101010;color:#fff;font:500 2.4vw -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5vh 8vw;gap:1.6vh;background:radial-gradient(ellipse at 50% 40%,#20251d 0%,#101010 70%)}img{max-width:15vw;max-height:14vh;object-fit:contain}header{font-size:1.5vw;letter-spacing:.25em;color:#d0d0d0}.eyebrow{font-size:1.5vw;text-transform:uppercase;letter-spacing:.18em;color:#bbb;margin-top:3vh}#singer{font-size:5.8vw;font-weight:700;color:#d9b36b;line-height:1.06;max-width:90%;overflow-wrap:anywhere}#title{font-size:3.8vw;font-weight:700;line-height:1.12;max-width:90%;overflow-wrap:anywhere}#artist{font-size:2.5vw;color:#ddd;max-width:90%;overflow-wrap:anywhere}.rule{height:2px;width:38%;background:#7c704f;margin:1vh 0}.track{height:5px;width:38%;background:#333;margin-top:3vh}.progress{height:100%;background:#d9b36b;transform-origin:left;transform:scaleX(0)}.run .progress{animation:countdown 5s linear forwards}@keyframes countdown{to{transform:scaleX(1)}}@media(prefers-reduced-motion:reduce){.run .progress{animation:none}}
+</style></head>
+<body><main id="intro"><img src="../../LogoPrincipal.png" alt="AvoHouse"><header>AHtv · KARAOKE</header><div class="eyebrow">En el micrófono</div><div id="singer"></div><div class="rule"></div><div id="title"></div><div id="artist"></div><div class="track"><div class="progress"></div></div></main>
+<script>
+"use strict";
+let audio=null;
+function playCue(){
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx)return;
+    audio ||= new Ctx();
+    const schedule=()=>{
+      const t=audio.currentTime+.03;
+      [[392,0,.24],[523.25,.14,.27],[659.25,.29,.45]].forEach(([f,d,len])=>{
+        const osc=audio.createOscillator(),gain=audio.createGain();
+        osc.type="sine";osc.frequency.value=f;
+        gain.gain.setValueAtTime(.0001,t+d);gain.gain.exponentialRampToValueAtTime(.11,t+d+.025);
+        gain.gain.exponentialRampToValueAtTime(.0001,t+d+len);
+        osc.connect(gain);gain.connect(audio.destination);osc.start(t+d);osc.stop(t+d+len+.01);
+      });
+    };
+    if(audio.state==="running")schedule();else audio.resume().then(schedule).catch(()=>{});
+  }catch(e){console.warn("Cue no disponible",e);}
+}
+function render(){
+  const p=new URLSearchParams(location.hash.slice(1));
+  ["singer","title","artist"].forEach(id=>document.getElementById(id).textContent=(p.get(id)||"").slice(0,160));
+  const root=document.getElementById("intro");
+  root.classList.remove("run");
+  void root.offsetWidth;
+  root.classList.add("run");
+  if(p.get("singer")&&p.get("title"))playCue();
+}
+window.addEventListener("hashchange",render);render();
+</script></body></html>
