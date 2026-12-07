@@ -675,6 +675,15 @@
       white-space:normal;
     }
 
+
+    /* Coincidencias en el buscador: el texto original conserva sus tildes. */
+    .song-search-match {
+      background: rgba(184,255,57,.22);
+      color: #d3ff91;
+      border-radius: 3px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
 </style>
   <link rel="stylesheet" href="../../cuenta/admin/header.css?v=20261019-2">
 </head>
@@ -1147,6 +1156,39 @@
     })[ch]);
   }
 
+  function highlightSongMatch(value, query) {
+    const original = String(value ?? '').normalize('NFC');
+    const accents = 'áéíóúüàèìòùâêîôûäëïöãõ';
+    const plain = 'aeiouuaeiouaeiouaeioao';
+    const fold = char => Array.from(char.toLowerCase(), c => {
+      const index = accents.indexOf(c);
+      return index < 0 ? c : plain[index];
+    }).join('');
+    const needle = Array.from(String(query ?? '').trim().normalize('NFC'), fold).join('');
+    if (!needle) return escapeHtml(original);
+    let normalized = '';
+    const offsets = [];
+    let pos = 0;
+    for (const char of original) {
+      const part = fold(char);
+      for (let i = 0; i < part.length; i++) offsets.push([pos, pos + char.length]);
+      normalized += part;
+      pos += char.length;
+    }
+    let html = '', cursor = 0, from = 0;
+    for (let index = normalized.indexOf(needle, from); index !== -1; index = normalized.indexOf(needle, from)) {
+      const start = offsets[index][0];
+      const end = offsets[index + needle.length - 1][1];
+      if (start >= cursor) {
+        html += escapeHtml(original.slice(cursor, start));
+        html += '<mark class="song-search-match">' + escapeHtml(original.slice(start, end)) + '</mark>';
+        cursor = end;
+      }
+      from = index + needle.length;
+    }
+    return html + escapeHtml(original.slice(cursor));
+  }
+
   let adminSongSearchTimer = null;
 
   async function searchAdminSongs() {
@@ -1191,8 +1233,8 @@
     results.innerHTML = data.map(song =>
       '<div class="admin-song-row">'+
         '<div class="admin-song-text">'+
-          '<div class="admin-song-artist">'+escapeHtml(song.artist)+'</div>'+
-          '<div class="admin-song-title">'+escapeHtml(song.title)+'</div>'+
+          '<div class="admin-song-artist">'+highlightSongMatch(song.artist, q)+'</div>'+
+          '<div class="admin-song-title">'+highlightSongMatch(song.title, q)+'</div>'+
         '</div>'+
         '<button class="primary admin-queue-btn" type="button">PONER EN COLA</button>'+
       '</div>'
@@ -1204,6 +1246,10 @@
   }
 
   function scheduleAdminSongSearch() {
+    const query = document.getElementById("adminSongSearch").value;
+    document.querySelectorAll('#adminSongResults .admin-song-artist, #adminSongResults .admin-song-title').forEach(el => {
+      el.innerHTML = highlightSongMatch(el.textContent, query);
+    });
     clearTimeout(adminSongSearchTimer);
     adminSongSearchTimer = setTimeout(() => {
       searchAdminSongs();
