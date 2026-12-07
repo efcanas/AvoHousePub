@@ -2145,7 +2145,13 @@
         meta.className = "meta pending-type-time";
         const requestedAt = new Date(request.requested_at);
         const requestKind = isKaraoke(request) ? "KARAOKE" : "MÚSICA";
-        meta.textContent = `${requestKind} · ${requestedAt.toLocaleTimeString("es-CO", {hour:"2-digit", minute:"2-digit", hour12:false})}`;
+        const kindLabel = document.createElement("span");
+        kindLabel.textContent = requestKind;
+        if (isKaraoke(request)) {
+          kindLabel.style.color = "var(--accent)";
+          kindLabel.style.fontWeight = "800";
+        }
+        meta.append(kindLabel, ` · ${requestedAt.toLocaleTimeString("es-CO", {hour:"2-digit", minute:"2-digit", hour12:false})}`);
         meta.title = `${requestKind} · Solicitada: ${requestedAt.toLocaleString("es-CO")}`;
 
         const approve = document.createElement("button");
@@ -2156,7 +2162,7 @@
           approve.hidden = true;
           meta.title += " · Esperando confirmación del cantante";
           meta.setAttribute("aria-label", meta.textContent + " · Esperando confirmación del cantante");
-          meta.style.color = "var(--accent)";
+          kindLabel.title = "Esperando confirmación del cantante";
         }
 
         const reject = document.createElement("button");
