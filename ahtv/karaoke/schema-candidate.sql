@@ -1,7 +1,11 @@
 -- CANDIDATO: no ejecutar en producción hasta validar puente, interfaz y pruebas.
 -- Base: esquema AHtv auditado 2026-12-06. Funciones existentes preservadas salvo ramas de karaoke.
 BEGIN;
-ALTER TABLE public.songs ADD COLUMN catalog_kind text NOT NULL DEFAULT 'music' CHECK (catalog_kind IN ('music','karaoke'));
+-- El sincronizador vigente recorre Música de forma recursiva. Clasificar por ruta
+-- impide que una sincronización antigua sobrescriba el tipo de la pista.
+ALTER TABLE public.songs ADD COLUMN catalog_kind text GENERATED ALWAYS AS
+  (CASE WHEN split_part(file_path,'/',1)='Música' AND lower(split_part(file_path,'/',2))='karaoke'
+        AND split_part(file_path,'/',3)<>'' THEN 'karaoke' ELSE 'music' END) STORED;
 ALTER TABLE public.ahtv_settings ADD COLUMN karaoke_enabled boolean NOT NULL DEFAULT false;
 ALTER TABLE public.requests ADD COLUMN karaoke_expires_at timestamptz, ADD COLUMN karaoke_confirmed_at timestamptz;
 ALTER TABLE public.requests DROP CONSTRAINT requests_status_check;
