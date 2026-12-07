@@ -574,18 +574,9 @@ body::before {
       const q = query.trim();
       if (q.length < 2) return [];
 
-      const safe = q.replace(/,/g, ' ');
-      const filter = `artist.ilike.%${safe}%,title.ilike.%${safe}%`;
-
-      const { data, error } = await db
-        .from('songs')
-        .select('id,artist,title,catalog_kind')
-        .eq('active', true)
-        .eq('catalog_kind', searchMode)
-        .or(filter)
-        .order('artist', { ascending: true })
-        .order('title', { ascending: true })
-        .limit(20);
+      const { data, error } = await db.rpc('ahtv_buscar_canciones', {
+        p_query: q, p_kind: searchMode
+      });
 
       if (error) {
         console.error(error);
