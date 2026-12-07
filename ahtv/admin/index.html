@@ -183,7 +183,7 @@
 
     .mode-row {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
     }
 
@@ -595,7 +595,37 @@
       }
 
       .mode-row {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .mode-card {
+        padding: 10px;
+      }
+
+      .mode-setting {
+        padding: 10px;
+      }
+
+      .mode-setting .primary {
+        padding: 5px 4px;
+        font-size: 11px;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+      }
+
+      .mode-value {
+        font-size: 16px;
+      }
+
+      .promo-controls {
+        grid-template-columns: 38px minmax(0, 1fr);
+        gap: 5px;
+      }
+
+      .promo-interval-input {
+        padding: 4px;
+        font-size: 13px;
       }
 
       .mode-setting:last-child {
@@ -671,13 +701,13 @@
     <div class="mode-card">
       <div class="mode-row">
         <div class="mode-setting">
-          <div class="mode-label">MODO DE SOLICITUDES</div>
+          <div class="mode-label">MODO</div>
           <div id="requestModeValue" class="mode-value">Cargando…</div>
           <button id="requestModeBtn" class="primary" disabled>CAMBIAR</button>
         </div>
 
         <div class="mode-setting">
-          <div class="mode-label">RECEPCIÓN DE SOLICITUDES</div>
+          <div class="mode-label">SOLICITUDES</div>
           <div id="requestsEnabledValue" class="mode-value">Cargando…</div>
           <button id="requestsEnabledBtn" class="primary" disabled>CAMBIAR</button>
         </div>
@@ -864,6 +894,8 @@
     karaokeEnabledValue.classList.toggle("mode-value-on",karaokeEnabled);
     karaokeEnabledValue.classList.toggle("mode-value-off",!karaokeEnabled);
     karaokeEnabledBtn.textContent=karaokeEnabled?"BLOQUEAR":"PERMITIR";
+    karaokeEnabledBtn.classList.toggle("mode-action-disable", karaokeEnabled);
+    karaokeEnabledBtn.classList.toggle("mode-action-enable", !karaokeEnabled);
     karaokeEnabledBtn.disabled=false;
   }
   karaokeEnabledBtn.addEventListener("click",async()=>{
@@ -1126,18 +1158,11 @@
     status.className = "admin-song-status muted";
     status.textContent = "Buscando…";
 
-    const safe = q.replace(/[,()%]/g, " ").replace(/\s+/g, " ").trim();
-    const filter = `artist.ilike.%${safe}%,title.ilike.%${safe}%`;
+    const { data, error } = await db.rpc("ahtv_buscar_canciones", {
+      p_query: q, p_kind: "music"
+    });
 
-    const { data, error } = await db
-      .from("songs")
-      .select("id,artist,title")
-      .eq("active", true)
-      .eq("catalog_kind","music")
-      .or(filter)
-      .order("artist", { ascending: true })
-      .order("title", { ascending: true })
-      .limit(20);
+    if (input.value.trim() !== q) return;
 
     if (error) {
       console.error(error);
