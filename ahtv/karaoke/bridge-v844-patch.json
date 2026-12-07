@@ -1,0 +1,113 @@
+{
+  "version": "8.5-karaoke-candidate",
+  "base": "V8.4.4-REPERTORIO-CICLICO-OBS-PRESERVA-AJUSTES",
+  "python": [
+    [
+      "BUILD_TAG = \"V8.4.4-REPERTORIO-CICLICO-OBS-PRESERVA-AJUSTES\"",
+      "BUILD_TAG = \"V8.5-KARAOKE-1.0-CANDIDATO\""
+    ],
+    [
+      "def supabase_request(url, key, table, query, method=\"GET\", body=None):",
+      "def supabase_request(url, key, table, query, method=\"GET\", body=None, timeout=10):"
+    ],
+    [
+      "with urllib.request.urlopen(req, timeout=10) as response:",
+      "with urllib.request.urlopen(req, timeout=timeout) as response:"
+    ],
+    [
+      "def obtener_solicitud(url, key):\n    query = urllib.parse.urlencode({\n        \"select\": \"id,song_id,status,accepted_at,queue_position\",\n        \"status\": \"eq.accepted\",",
+      "def obtener_solicitud(url, key):\n    query = urllib.parse.urlencode({\n        \"select\": \"id,song_id,status,accepted_at,queue_position,songs!inner(catalog_kind)\",\n        \"songs.catalog_kind\": \"eq.music\",\n        \"status\": \"eq.accepted\","
+    ],
+    [
+      "    parametros = {\n        \"select\": \"id,song_id,status,accepted_at,queue_position\",\n        \"status\": \"eq.accepted\",",
+      "    parametros = {\n        \"select\": \"id,song_id,status,accepted_at,queue_position,songs!inner(catalog_kind)\",\n        \"songs.catalog_kind\": \"eq.music\",\n        \"status\": \"eq.accepted\","
+    ],
+    [
+      "\"select\": \"id\",\n        \"status\": \"eq.pending\",",
+      "\"select\": \"id,songs!inner(catalog_kind)\",\n        \"songs.catalog_kind\": \"eq.music\",\n        \"status\": \"eq.pending\","
+    ],
+    [
+      "\"select\": \"id,artist,title,file_path\",\n        \"limit\": \"1000\"",
+      "\"select\": \"id,artist,title,file_path\",\n        \"catalog_kind\": \"eq.music\",\n        \"limit\": \"1000\""
+    ],
+    [
+      "\"source\": \"neq.Promo\",\n        \"outcome\": \"eq.played\",",
+      "\"source\": \"not.in.(Promo,Karaoke)\",\n        \"outcome\": \"eq.played\","
+    ],
+    [
+      "            if str(registro.get(\"source\") or \"\").casefold() == \"promo\":\n                continue\n            canciones.append(registro)",
+      "            if str(registro.get(\"source\") or \"\").casefold() in (\"promo\", \"karaoke\"):\n                continue\n            canciones.append(registro)"
+    ],
+    [
+      "            if str(registro.get(\"source\") or \"\").casefold() == \"promo\":\n                continue\n            relativa = _repertorio_relativa_historial(registro)",
+      "            if str(registro.get(\"source\") or \"\").casefold() in (\"promo\", \"karaoke\"):\n                continue\n            relativa = _repertorio_relativa_historial(registro)"
+    ],
+    [
+      "if fuente_fila == \"Request\" and request_id_fila and song_id_fila:",
+      "if fuente_fila in (\"Request\", \"Karaoke\") and request_id_fila and song_id_fila:"
+    ],
+    [
+      "                    fuente = \"Request\"\n                    artista = str(canciones[0].get(\"artist\")",
+      "                    fuente = \"Karaoke\" if es_ruta_karaoke(ruta) else \"Request\"\n                    artista = str(canciones[0].get(\"artist\")"
+    ],
+    [
+      "            if relativa_musica.parts and relativa_musica.parts[0] == \"Malucas\":",
+      "            if es_ruta_karaoke(ruta):\n                q = urllib.parse.urlencode({\"select\": \"id,song_id,songs!inner(artist,title,file_path,catalog_kind)\", \"status\": \"eq.playing\", \"songs.catalog_kind\": \"eq.karaoke\", \"songs.file_path\": \"eq.\" + \"Música/\" + relativa_musica.as_posix(), \"limit\": \"2\"})\n                filas = supabase_request(url, key, \"requests\", q)\n                if len(filas) == 1:\n                    r = filas[0]\n                    s = r[\"songs\"]\n                    fuente, artista, titulo = \"Karaoke\", s[\"artist\"], s[\"title\"]\n                    request_id, song_id = r[\"id\"], r[\"song_id\"]\n            elif relativa_musica.parts and relativa_musica.parts[0] == \"Malucas\":"
+    ],
+    [
+      "    elif fuente == \"Request\":\n        if request_id:",
+      "    elif fuente in (\"Request\", \"Karaoke\"):\n        if request_id:"
+    ],
+    [
+      "if not historial_ya_registrado(url, key, artista, titulo, \"Request\", started_at, request_id):\n            registrar_historial(cl, url, key, artista, titulo, \"Request\", song_id=song_id, request_id=request_id)",
+      "if not historial_ya_registrado(url, key, artista, titulo, fuente, started_at, request_id):\n            registrar_historial(cl, url, key, artista, titulo, fuente, song_id=song_id, request_id=request_id)"
+    ],
+    [
+      "    url, key, request_id, artist, title, song_id\n):\n    \"\"\"Confirma la solicitud",
+      "    url, key, request_id, artist, title, song_id, source=\"Request\"\n):\n    \"\"\"Confirma la solicitud"
+    ],
+    [
+      "            None, url, key, artist, title, \"Request\",\n            song_id=song_id,",
+      "            None, url, key, artist, title, source,\n            song_id=song_id,"
+    ],
+    [
+      "def iniciar_trabajadores_fondo(url, key, password_obs):",
+      "\n# Karaoke V1: conservar la fuente multimedia nativa y la cola musical existente.\nKARAOKE_INTRO_SOURCE = \"AH Karaoke Intro\"\nKARAOKE_BUSCAR = True\nKARAOKE_TOMA_PENDIENTE = None\nKARAOKE_TEMPLATE = PROJECT_ROOT / \"Config\" / \"AHtv_Karaoke_Intro.html\"\nKARAOKE_LOGO = PROJECT_ROOT / \"Config\" / \"AHtv_Karaoke_Logo.png\"\n\n\ndef es_ruta_karaoke(ruta):\n    try:\n        Path(ruta).resolve().relative_to((CARPETA_MUSICA / \"Karaoke\").resolve())\n        return True\n    except (ValueError, TypeError, OSError, RuntimeError):\n        return False\n\n\ndef _trabajador_karaoke(url, key):\n    global KARAOKE_BUSCAR\n    while True:\n        try:\n            valor = supabase_request(url, key, \"rpc/ahtv_karaoke_tick\", \"\",\n                                     method=\"POST\", body={}, timeout=4)\n            if isinstance(valor, bool):\n                KARAOKE_BUSCAR = valor\n        except Exception as error:\n            _aviso_trabajador(\"karaoke-tick\", f\"No se pudo actualizar karaoke: {error}\")\n        time.sleep(2.0)\n\n\ndef tomar_karaoke_confirmado(url, key):\n    \"\"\"Consultar justo después de publicidad. Nunca iniciar sin toma atómica.\"\"\"\n    global KARAOKE_TOMA_PENDIENTE\n    if not KARAOKE_BUSCAR and KARAOKE_TOMA_PENDIENTE is None:\n        return None\n    if KARAOKE_TOMA_PENDIENTE is None:\n        KARAOKE_TOMA_PENDIENTE = datetime.now(timezone.utc).isoformat()\n    token = KARAOKE_TOMA_PENDIENTE\n    try:\n        dato = supabase_request(url, key, \"rpc/ahtv_karaoke_claim\", \"\",\n                    method=\"POST\", body={\"p_started_at\": token}, timeout=2)\n        if dato is None:\n            KARAOKE_TOMA_PENDIENTE = None\n            return None\n        if not isinstance(dato, dict):\n            raise RuntimeError(\"Respuesta de toma de karaoke no verificable\")\n        solicitud = dato[\"request\"]\n        song = dato[\"song\"]\n        inicio = datetime.fromisoformat(solicitud[\"started_at\"].replace(\"Z\", \"+00:00\"))\n        if (solicitud.get(\"status\") != \"playing\" or\n                not solicitud.get(\"karaoke_confirmed_at\") or\n                inicio != datetime.fromisoformat(token) or\n                song.get(\"catalog_kind\") != \"karaoke\"):\n            raise RuntimeError(\"No se confirmó la reserva de karaoke\")\n        KARAOKE_TOMA_PENDIENTE = None\n        return dato\n    except Exception as error:\n        # Conservar el mismo token si se perdió una respuesta; no reclamar dos pistas.\n        _aviso_trabajador(\"karaoke-claim\", f\"No se confirmó la toma de karaoke: {error}\")\n        return None\n\n\ndef ocultar_intro_karaoke(cl, ids):\n    if KARAOKE_INTRO_SOURCE in ids:\n        set_visible(cl, ids[KARAOKE_INTRO_SOURCE], False)\n\n\ndef preparar_intro_karaoke(cl, ids, solicitud, song):\n    \"\"\"Generar HTML local y mostrarlo en la misma escena, sin tocar fuentes actuales.\"\"\"\n    import base64\n    import uuid\n\n    rid = str(uuid.UUID(str(solicitud[\"id\"])))\n    carpeta = PROJECT_ROOT / \"Config\" / \"KaraokeRuntime\"\n    carpeta.mkdir(parents=True, exist_ok=True)\n    archivo = carpeta / (\"intro-\" + rid + \".html\")\n    plantilla = KARAOKE_TEMPLATE.read_text(encoding=\"utf-8\")\n    params = urllib.parse.urlencode({\n        \"singer\": str(solicitud.get(\"username_snapshot\") or \"Invitado\"),\n        \"title\": str(song.get(\"title\") or \"\"),\n        \"artist\": str(song.get(\"artist\") or \"\"),\n    })\n    original = \"const p=new URLSearchParams(location.hash.slice(1));\"\n    if plantilla.count(original) != 1:\n        raise RuntimeError(\"Plantilla de introducción no reconocida\")\n    plantilla = plantilla.replace(original, \"const p=new URLSearchParams(\" + json.dumps(params) + \");\")\n    if KARAOKE_LOGO.is_file():\n        logo = \"data:image/png;base64,\" + base64.b64encode(KARAOKE_LOGO.read_bytes()).decode(\"ascii\")\n    else:\n        logo = \"https://avohousepub.com/LogoPrincipal.png\"\n    plantilla = plantilla.replace(\"../../LogoPrincipal.png\", logo)\n    archivo.write_text(plantilla, encoding=\"utf-8\")\n\n    ajustes = {\n        \"is_local_file\": True, \"local_file\": str(archivo),\n        \"width\": 1920, \"height\": 1080, \"fps\": 30,\n        \"shutdown\": True, \"restart_when_active\": True, \"reroute_audio\": True,\n    }\n    try:\n        items = cl.get_scene_item_list(SCENE).scene_items\n        ids.update({x[\"sourceName\"]: x[\"sceneItemId\"] for x in items})\n        if KARAOKE_INTRO_SOURCE not in ids:\n            entradas = cl.get_input_list().inputs\n            existente = next((x for x in entradas if x.get(\"inputName\") == KARAOKE_INTRO_SOURCE), None)\n            if existente is not None:\n                if existente.get(\"inputKind\") != \"browser_source\":\n                    raise RuntimeError(\"La fuente de intro existente no es de navegador\")\n                cl.send(\"CreateSceneItem\", {\n                    \"sceneName\": SCENE, \"sourceName\": KARAOKE_INTRO_SOURCE,\n                    \"sceneItemEnabled\": False,\n                })\n            else:\n                cl.send(\"CreateInput\", {\n                    \"sceneName\": SCENE, \"inputName\": KARAOKE_INTRO_SOURCE,\n                    \"inputKind\": \"browser_source\", \"inputSettings\": ajustes,\n                    \"sceneItemEnabled\": False,\n                })\n            items = cl.get_scene_item_list(SCENE).scene_items\n            ids.update({x[\"sourceName\"]: x[\"sceneItemId\"] for x in items})\n            cl.send(\"SetSceneItemTransform\", {\n                \"sceneName\": SCENE, \"sceneItemId\": ids[KARAOKE_INTRO_SOURCE],\n                \"sceneItemTransform\": {\n                    \"alignment\": 5, \"positionX\": 0.0, \"positionY\": 0.0,\n                    \"scaleX\": 1.0, \"scaleY\": 1.0, \"rotation\": 0.0,\n                    \"boundsType\": \"OBS_BOUNDS_NONE\",\n                },\n            })\n        ocultar_intro_karaoke(cl, ids)\n        cl.set_input_settings(KARAOKE_INTRO_SOURCE, ajustes, overlay=True)\n        cl.send(\"SetSceneItemIndex\", {\n            \"sceneName\": SCENE, \"sceneItemId\": ids[KARAOKE_INTRO_SOURCE],\n            \"sceneItemIndex\": len(cl.get_scene_item_list(SCENE).scene_items) - 1,\n        })\n        try:\n            cl.send(\"SetInputMute\", {\"inputName\": KARAOKE_INTRO_SOURCE, \"inputMuted\": False})\n            cl.send(\"SetInputAudioMonitorType\", {\n                \"inputName\": KARAOKE_INTRO_SOURCE,\n                \"monitorType\": \"OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT\",\n            })\n        except Exception as error:\n            print(f\"⚠️ Verificar audio de la intro karaoke: {error}\")\n        set_visible(cl, ids[KARAOKE_INTRO_SOURCE], True)\n        time.sleep(5.0)\n    finally:\n        try:\n            ocultar_intro_karaoke(cl, ids)\n        finally:\n            archivo.unlink(missing_ok=True)\n\n\ndef reproducir_karaoke_confirmado(cl, url, key, ids, modo, ultima_consulta, dato):\n    solicitud, song = dato[\"request\"], dato[\"song\"]\n    rid = str(solicitud[\"id\"])\n    inicio = solicitud[\"started_at\"]\n    logo_visible = None\n    with PREFETCH_LOCK:\n        SOLICITUDES_EN_CURSO.add(rid)\n    try:\n        if not song.get(\"active\"):\n            raise RuntimeError(\"Pista de karaoke inactiva\")\n        ruta = ruta_de_catalogo(song.get(\"file_path\"))\n        if not es_ruta_karaoke(ruta):\n            raise RuntimeError(\"La pista está fuera de Música/Karaoke\")\n        if LOGO in ids:\n            items = cl.get_scene_item_list(SCENE).scene_items\n            logo_visible = next((bool(x.get(\"sceneItemEnabled\")) for x in items if x.get(\"sourceName\") == LOGO), None)\n            if logo_visible is not None:\n                set_visible(cl, ids[LOGO], False)\n        encolar_tarea_now_playing(\"karaoke\", actualizar_now_playing, url, key,\n            song.get(\"artist\"), song.get(\"title\"), \"Karaoke\",\n            song_id=song.get(\"id\"), request_id=rid, started_at=inicio)\n        actualizar_textos_now_playing_obs(cl, song.get(\"artist\"), song.get(\"title\"))\n        print(f\"🎤 Karaoke: {song.get('artist')} — {song.get('title')}\")\n        preparar_intro_karaoke(cl, ids, solicitud, song)\n        reproducir_archivo(cl, ruta, ids)\n        modo, ultima_consulta = esperar_final_archivo(cl, url, key, modo, ultima_consulta)\n        # No consumir una versión musical homónima del repertorio cíclico.\n        encolar_tarea_solicitud(\"marcar karaoke played\", actualizar_solicitud,\n            url, key, rid, {\"status\": \"played\",\n            \"played_at\": datetime.now(timezone.utc).isoformat(), \"queue_position\": None},\n            callback=_callback_solicitud_reproducida(url, key, rid,\n                song.get(\"artist\"), song.get(\"title\"), song.get(\"id\"), source=\"Karaoke\"))\n        return modo, ultima_consulta, True\n    except Exception as error:\n        print(f\"⚠️ Karaoke no completado ({rid}): {type(error).__name__}: {error}\")\n        encolar_tarea_solicitud(\"rechazar karaoke fallido\", actualizar_solicitud,\n            url, key, rid, {\"status\": \"rejected\", \"queue_position\": None,\n            \"rejected_at\": datetime.now(timezone.utc).isoformat(),\n            \"rejection_reason\": \"No se pudo completar la reproducción local de karaoke\"},\n            callback=lambda ok, request_id=rid: _liberar_reserva_solicitud(request_id))\n        return modo, ultima_consulta, False\n    finally:\n        try:\n            ocultar_intro_karaoke(cl, ids)\n            if logo_visible is not None:\n                set_visible(cl, ids[LOGO], logo_visible)\n        except Exception as error:\n            print(f\"⚠️ No se pudo restaurar visibilidad de karaoke: {error}\")\n\n\ndef iniciar_trabajadores_fondo(url, key, password_obs):"
+    ],
+    [
+      "            (\"AHtv sincronización QR\",\n             _trabajador_sincronizacion_qr, (url, key, password_obs)),",
+      "            (\"AHtv sincronización QR\",\n             _trabajador_sincronizacion_qr, (url, key, password_obs)),\n            (\"AHtv karaoke\", _trabajador_karaoke, (url, key)),"
+    ],
+    [
+      "    ids = obtener_ids(cl)\n    preparar_fuente_acceso(cl, url, key, ids)",
+      "    ids = obtener_ids(cl)\n    ocultar_intro_karaoke(cl, ids)\n    preparar_fuente_acceso(cl, url, key, ids)"
+    ],
+    [
+      "        preparada = tomar_solicitud_preparada()",
+      "        # Publicidad ya evaluada. El karaoke confirmado adelanta la precarga musical.\n        karaoke = tomar_karaoke_confirmado(url, key)\n        if karaoke is not None:\n            modo, ultima_consulta, completada = reproducir_karaoke_confirmado(\n                cl, url, key, ids, modo, ultima_consulta, karaoke)\n            if completada:\n                contador_canciones += 1\n                CONTADOR_CANCIONES_GLOBAL = contador_canciones\n            continue\n\n        preparada = tomar_solicitud_preparada()"
+    ],
+    [
+      "AHtv — PUENTE V8.4.4 (REPERTORIO CÍCLICO)",
+      "AHtv — PUENTE V8.5 (KARAOKE / REPERTORIO CÍCLICO)"
+    ]
+  ],
+  "lua": [
+    [
+      "local ACCESS_SOURCE = \"AHtv Acceso QR\"",
+      "local ACCESS_SOURCE = \"AHtv Acceso QR\"\nlocal KARAOKE_INTRO_SOURCE = \"AH Karaoke Intro\""
+    ],
+    [
+      "        if is_video_file(file) then",
+      "        if is_video_file(file) and not string.lower(file):find(\"/karaoke/\", 1, true) then"
+    ],
+    [
+      "local function update_visibility()\n    local source_name = active_media_source_name()",
+      "local function update_visibility()\n    if is_scene_item_visible(KARAOKE_INTRO_SOURCE) then\n        set_low_third_visible(false)\n        return\n    end\n    local source_name = active_media_source_name()"
+    ],
+    [
+      "    local duration = obs.obs_source_media_get_duration(media_source)",
+      "    if source_name == NATIVE_SOURCE then\n        local settings = obs.obs_source_get_settings(media_source)\n        local path = \"\"\n        if settings ~= nil then\n            path = obs.obs_data_get_string(settings, \"local_file\") or \"\"\n            obs.obs_data_release(settings)\n        end\n        if string.lower(path):find(\"/karaoke/\", 1, true) then\n            obs.obs_source_release(media_source)\n            set_low_third_visible(false)\n            return\n        end\n    end\n\n    local duration = obs.obs_source_media_get_duration(media_source)"
+    ]
+  ],
+  "intro": "<!doctype html>\n<html lang=\"es\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>AHtv · Karaoke</title>\n<style>\n*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:#101010;color:#fff;font:500 2.4vw -apple-system,BlinkMacSystemFont,\"Helvetica Neue\",sans-serif}main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5vh 8vw;gap:1.6vh;background:radial-gradient(ellipse at 50% 40%,#20251d 0%,#101010 70%)}img{max-width:15vw;max-height:14vh;object-fit:contain}header{font-size:1.5vw;letter-spacing:.25em;color:#d0d0d0}.eyebrow{font-size:1.5vw;text-transform:uppercase;letter-spacing:.18em;color:#bbb;margin-top:3vh}#singer{font-size:5.8vw;font-weight:700;color:#d9b36b;line-height:1.06;max-width:90%;overflow-wrap:anywhere}#title{font-size:3.8vw;font-weight:700;line-height:1.12;max-width:90%;overflow-wrap:anywhere}#artist{font-size:2.5vw;color:#ddd;max-width:90%;overflow-wrap:anywhere}.rule{height:2px;width:38%;background:#7c704f;margin:1vh 0}.track{height:5px;width:38%;background:#333;margin-top:3vh}.progress{height:100%;background:#d9b36b;transform-origin:left;transform:scaleX(0)}.run .progress{animation:countdown 5s linear forwards}@keyframes countdown{to{transform:scaleX(1)}}@media(prefers-reduced-motion:reduce){.run .progress{animation:none}}\n</style></head>\n<body><main id=\"intro\"><img src=\"../../LogoPrincipal.png\" alt=\"AvoHouse\"><header>AHtv · KARAOKE</header><div class=\"eyebrow\">En el micrófono</div><div id=\"singer\"></div><div class=\"rule\"></div><div id=\"title\"></div><div id=\"artist\"></div><div class=\"track\"><div class=\"progress\"></div></div></main>\n<script>\n\"use strict\";\nlet audio=null;\nfunction playCue(){\n  try{\n    const Ctx=window.AudioContext||window.webkitAudioContext;\n    if(!Ctx)return;\n    audio ||= new Ctx();\n    const schedule=()=>{\n      const t=audio.currentTime+.03;\n      [[392,0,.24],[523.25,.14,.27],[659.25,.29,.45]].forEach(([f,d,len])=>{\n        const osc=audio.createOscillator(),gain=audio.createGain();\n        osc.type=\"sine\";osc.frequency.value=f;\n        gain.gain.setValueAtTime(.0001,t+d);gain.gain.exponentialRampToValueAtTime(.11,t+d+.025);\n        gain.gain.exponentialRampToValueAtTime(.0001,t+d+len);\n        osc.connect(gain);gain.connect(audio.destination);osc.start(t+d);osc.stop(t+d+len+.01);\n      });\n    };\n    if(audio.state===\"running\")schedule();else audio.resume().then(schedule).catch(()=>{});\n  }catch(e){console.warn(\"Cue no disponible\",e);}\n}\nfunction render(){\n  const p=new URLSearchParams(location.hash.slice(1));\n  [\"singer\",\"title\",\"artist\"].forEach(id=>document.getElementById(id).textContent=(p.get(id)||\"\").slice(0,160));\n  const root=document.getElementById(\"intro\");\n  root.classList.remove(\"run\");\n  void root.offsetWidth;\n  root.classList.add(\"run\");\n  if(p.get(\"singer\")&&p.get(\"title\"))playCue();\n}\nwindow.addEventListener(\"hashchange\",render);render();\n</script></body></html>"
+}
