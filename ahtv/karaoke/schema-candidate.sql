@@ -8,6 +8,11 @@ ALTER TABLE public.songs ADD COLUMN catalog_kind text GENERATED ALWAYS AS
         AND split_part(file_path,'/',3)<>'' THEN 'karaoke' ELSE 'music' END) STORED;
 ALTER TABLE public.ahtv_settings ADD COLUMN karaoke_enabled boolean NOT NULL DEFAULT false;
 ALTER TABLE public.requests ADD COLUMN karaoke_expires_at timestamptz, ADD COLUMN karaoke_confirmed_at timestamptz;
+-- Historial y estado actual distinguibles de la música habitual.
+ALTER TABLE public.ahtv_now_playing DROP CONSTRAINT ahtv_now_playing_source_check;
+ALTER TABLE public.ahtv_now_playing ADD CONSTRAINT ahtv_now_playing_source_check CHECK (source IN ('Playlist','Request','Promo','None','Karaoke'));
+ALTER TABLE public.playback_history DROP CONSTRAINT playback_history_source_check;
+ALTER TABLE public.playback_history ADD CONSTRAINT playback_history_source_check CHECK (source IN ('Playlist','Request','Karaoke'));
 ALTER TABLE public.requests DROP CONSTRAINT requests_status_check;
 ALTER TABLE public.requests ADD CONSTRAINT requests_status_check CHECK (status IN ('pending','accepted','playing','played','rejected','merged','authorized','expired','cancelled'));
 CREATE INDEX requests_karaoke_expiration_idx ON public.requests(karaoke_expires_at) WHERE status='authorized';
@@ -376,6 +381,58 @@ exception
     raise warning 'AHP manual song request notification trigger failed (SQLSTATE %).', SQLSTATE;
     return new;
 end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.ahtv_historial_rechazo()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+    v_artist text;
+    v_title text;
+BEGIN
+    IF NEW.status = 'rejected'
+       AND COALESCE(OLD.status, '') <> 'rejected'
+       AND NEW.merged_into IS NULL THEN
+
+        SELECT s.artist, s.title
+        INTO v_artist, v_title
+        FROM public.songs s
+        WHERE s.id = NEW.song_id;
+
+        IF v_artist IS NOT NULL AND v_title IS NOT NULL THEN
+            IF NOT EXISTS (
+                SELECT 1
+                FROM public.playback_history h
+                WHERE h.request_id = NEW.id
+            ) THEN
+                INSERT INTO public.playback_history (
+                    song_id,
+                    request_id,
+                    artist,
+                    title,
+                    source,
+                    played_at,
+                    outcome
+                )
+                VALUES (
+                    NEW.song_id,
+                    NEW.id,
+                    v_artist,
+                    v_title,
+                    CASE WHEN EXISTS (SELECT 1 FROM public.songs WHERE id=NEW.song_id AND catalog_kind='karaoke') THEN 'Karaoke' ELSE 'Request' END,
+                    COALESCE(NEW.rejected_at, now()),
+                    'rejected'
+                );
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
 $function$
 ;
 
