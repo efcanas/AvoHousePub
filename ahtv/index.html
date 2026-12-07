@@ -248,6 +248,7 @@ body::before {
 #karaokeInstallDialog h2 { font-size:19px; margin:0 0 8px; color:var(--accent); }
 #karaokeInstallDialog p { color:var(--muted); font-size:13px; line-height:1.45; margin:0 0 14px; }
 #karaokeInstallDialog ol { list-style:none; margin:0 0 15px; padding:0; display:grid; gap:9px; }
+#karaokeInstallDialog ol[hidden] { display:none; }
 #karaokeInstallDialog li { display:flex; align-items:center; gap:11px; font-size:14px; line-height:1.4; }
 #karaokeInstallDialog li svg { width:27px; height:27px; flex:none; color:var(--accent); }
 #karaokeInstallClose { width:100%; }
@@ -326,10 +327,16 @@ body::before {
   <dialog id="karaokeInstallDialog" aria-labelledby="karaokeInstallHeading" aria-describedby="karaokeInstallHelp">
     <h2 id="karaokeInstallHeading">Instalar AHP</h2>
     <p id="karaokeInstallHelp">Si quieres recibir avisos de karaoke, agrega AHP a tu pantalla de inicio.</p>
-    <ol>
+    <ol id="karaokeInstallIOSSteps">
       <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg><span>1. Pulsa <strong>Compartir</strong>.</span></li>
       <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg><span>2. Elige <strong>Agregar a pantalla de inicio</strong>.</span></li>
       <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>3. Pulsa <strong>Agregar</strong> (activa «Abrir como app web» si aparece). Abre AHP desde su icono.</span></li>
+    </ol>
+    <ol id="karaokeInstallAndroidSteps" hidden>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg><span>1. Abre el menú de los <strong>tres puntos</strong>.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg><span>2. Selecciona <strong>Instalar o crear acceso directo</strong> (el nombre puede variar según el navegador).</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>3. Elige <strong>Instalar</strong> y confirma.</span></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="m8 12 3 3 5-6M11 19h2"/></svg><span>4. Abre <strong>AHP</strong> desde su icono, entra en <strong>Para cantar</strong>, activa los avisos y solicita tu canción.</span></li>
     </ol>
     <button id="karaokeInstallClose" class="request" type="button" autofocus>ENTENDIDO</button>
   </dialog>
@@ -415,6 +422,11 @@ body::before {
     let pushPreparePromise = null;
     const installDialog = document.getElementById('karaokeInstallDialog');
     function showBlockedPushState() {
+      if (needsAndroidInstall()) {
+        showPushState('Si quieres recibir avisos de karaoke, instala AHP.',false);
+        pushButton.textContent = 'INSTALAR AHP';
+        return;
+      }
       showPushState('Avisos desactivados. Puedes confirmar tu turno desde AHtv.',false);
       pushPanel.dataset.blocked = 'true';
       pushButton.hidden = true;
@@ -423,6 +435,15 @@ body::before {
       (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     const isStandaloneApp = () => navigator.standalone===true || window.matchMedia('(display-mode: standalone)').matches;
     const needsIOSInstall = () => isIOSDevice() && !isStandaloneApp();
+    const isAndroidDevice = () => /Android/i.test(navigator.userAgent);
+    const needsAndroidInstall = () => isAndroidDevice() && !isStandaloneApp() &&
+      'Notification' in window && Notification.permission === 'denied';
+    function openKaraokeInstallGuide() {
+      const android = needsAndroidInstall();
+      document.getElementById('karaokeInstallIOSSteps').hidden = android;
+      document.getElementById('karaokeInstallAndroidSteps').hidden = !android;
+      if (!installDialog.open && !document.getElementById('karaokeReadyDialog').open) installDialog.showModal();
+    }
     document.getElementById('karaokeInstallClose').addEventListener('click',()=>installDialog.close());
     installDialog.addEventListener('click',e=>{ if(e.target===installDialog) {
       const r=installDialog.getBoundingClientRect();
@@ -530,8 +551,8 @@ body::before {
 
     pushButton.addEventListener('click',async()=>{
       if (pushBusy) return;
-      if (needsIOSInstall()) {
-        if (!installDialog.open && !document.getElementById('karaokeReadyDialog').open) installDialog.showModal();
+      if (needsIOSInstall() || needsAndroidInstall()) {
+        openKaraokeInstallGuide();
         return;
       }
       if (!pushSupported()) {
