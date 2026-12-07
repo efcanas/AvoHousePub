@@ -502,9 +502,39 @@
       min-width: 44px;
     }
 
-    #queue .queue-actions {
+    #queue .queue-actions,
+    #requests .pending-actions {
       align-items: center;
       flex-wrap: nowrap;
+    }
+
+    #requests .pending-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    #requests .pending-actions button {
+      margin: 0;
+      flex: 0 0 auto;
+    }
+
+    #requests .pending-type-time {
+      margin: 0 0 0 auto;
+      white-space: nowrap;
+      text-align: right;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 640px) {
+      #requests .pending-actions { gap: 5px; }
+      #requests .pending-actions button {
+        padding-left: 7px;
+        padding-right: 7px;
+        font-size: 11px;
+      }
+      #requests .pending-type-time { font-size: 11px; }
     }
 
     #queue .queue-position-time {
@@ -2112,22 +2142,32 @@
         user.textContent = request.username_snapshot || "Usuario no identificado";
 
         const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.textContent = `Solicitada: ${new Date(request.requested_at).toLocaleString()}`;
+        meta.className = "meta pending-type-time";
+        const requestedAt = new Date(request.requested_at);
+        const requestKind = isKaraoke(request) ? "KARAOKE" : "MÚSICA";
+        meta.textContent = `${requestKind} · ${requestedAt.toLocaleTimeString("es-CO", {hour:"2-digit", minute:"2-digit", hour12:false})}`;
+        meta.title = `${requestKind} · Solicitada: ${requestedAt.toLocaleString("es-CO")}`;
 
         const approve = document.createElement("button");
         approve.className = "primary";
         approve.textContent = "APROBAR";
         approve.onclick = () => isKaraoke(request) ? authorizeKaraoke(request.id,approve,reject) : updateRequest(request.id, "accepted", approve, reject);
-        if(request.status==="authorized"){approve.hidden=true;meta.textContent="KARAOKE · Esperando confirmación del cantante";}
-        else if(isKaraoke(request)){meta.textContent="KARAOKE · "+meta.textContent;}
+        if(request.status==="authorized") {
+          approve.hidden = true;
+          meta.title += " · Esperando confirmación del cantante";
+          meta.setAttribute("aria-label", meta.textContent + " · Esperando confirmación del cantante");
+          meta.style.color = "var(--accent)";
+        }
 
         const reject = document.createElement("button");
         reject.className = "danger";
         reject.textContent = "RECHAZAR";
         reject.onclick = () => updateRequest(request.id, "rejected", approve, reject);
 
-        card.append(user, artist, title, meta, document.createElement("br"), approve, reject);
+        const actions = document.createElement("div");
+        actions.className = "pending-actions";
+        actions.append(approve, reject, meta);
+        card.append(user, artist, title, actions);
         requestsEl.appendChild(card);
       }
     }
