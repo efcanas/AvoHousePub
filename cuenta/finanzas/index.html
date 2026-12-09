@@ -51,6 +51,8 @@ button:disabled{opacity:.5;cursor:default}
 .metric-value{margin-top:6px;color:#f5f5f5;font-size:clamp(18px,2vw,24px);font-weight:850;letter-spacing:-.4px;overflow-wrap:anywhere}
 .metric-sub{margin-top:4px;color:#818995;font-size:10px;line-height:1.4}
 .metric.highlight .metric-value{color:#b8ff39}
+#loanRecoveryProgress{display:block;width:100%;height:12px;margin:6px 0 0;accent-color:#b8ff39}
+#expenseDestinationGrid .metric-value{font-size:clamp(16px,1.8vw,22px)}
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .section-heading h2{margin:0;font-size:17px;font-weight:800}
 .section-heading p{margin:4px 0 0;color:#8f96a3;font-size:11px;line-height:1.45}
@@ -166,7 +168,7 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
       <div class="section-heading">
         <div>
           <h2>Resumen financiero</h2>
-          <p>Los saldos se calculan desde los registros confirmados. Las cuentas nuevas parten de cero.</p>
+          <p>Los saldos se calculan desde los registros confirmados. El bolsillo Préstamo se muestra separado de la liquidez operativa.</p>
         </div>
         <div class="section-heading-actions">
           <button class="secondary" type="button" data-action="refresh">Actualizar</button>
@@ -174,7 +176,7 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
         </div>
       </div>
       <div class="metrics-grid">
-        <div class="metric highlight"><div class="metric-label">Disponible en cuentas</div><div class="metric-value" id="metricAvailable">$0</div><div class="metric-sub">Efectivo, bancos y otros activos</div></div>
+        <div class="metric highlight"><div class="metric-label">Liquidez operativa AH</div><div class="metric-value" id="metricAvailable">$0</div><div class="metric-sub">Caja (billetes y monedas) y banco AH</div></div>
         <div class="metric"><div class="metric-label">Por pagar</div><div class="metric-value" id="metricPayables">$0</div><div class="metric-sub">Obligaciones abiertas</div></div>
         <div class="metric"><div class="metric-label">Por cobrar</div><div class="metric-value" id="metricReceivables">$0</div><div class="metric-sub">Valores pendientes de recibir</div></div>
         <div class="metric"><div class="metric-label">Deuda financiera</div><div class="metric-value" id="metricDebt">$0</div><div class="metric-sub">Tarjetas, préstamos y pasivos</div></div>
@@ -183,7 +185,7 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
         <div class="metric"><div class="metric-label">Ingresos del mes</div><div class="metric-value" id="metricIncome">$0</div><div class="metric-sub">Ingresos y cuentas por cobrar registradas</div></div>
         <div class="metric"><div class="metric-label">Gastos del mes</div><div class="metric-value" id="metricExpenses">$0</div><div class="metric-sub">Gastos directos y facturas por pagar</div></div>
         <div class="metric"><div class="metric-label">Movimientos</div><div class="metric-value" id="metricMovements">0</div><div class="metric-sub">Ingresos, gastos, pagos y cobros</div></div>
-        <div class="metric"><div class="metric-label">Posición neta</div><div class="metric-value" id="metricNet">$0</div><div class="metric-sub">Activos + cobros − deudas − pagos</div></div>
+        <div class="metric"><div class="metric-label">Posición neta conjunta</div><div class="metric-value" id="metricNet">$0</div><div class="metric-sub">Activos (incluido Préstamo) + cobros − deudas − pagos</div></div>
       </div>
     </section>
 
@@ -202,8 +204,25 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
     </nav>
 
     <section class="tab-panel active" data-panel="dashboard">
+      <div class="card hidden" id="loanRecoveryCard">
+        <div class="section-heading"><div><h2>Recuperación del préstamo</h2><p>El bolsillo es un activo reservado; el capital por devolver es un pasivo independiente.</p></div></div>
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-label">Bolsillo Préstamo</div><div class="metric-value" id="loanPocketBalance">—</div><div class="metric-sub">Fuera de la liquidez operativa</div></div>
+          <div class="metric"><div class="metric-label">Capital pendiente de devolver</div><div class="metric-value" id="loanDebtBalance">—</div><div class="metric-sub">Deuda registrada</div></div>
+          <div class="metric"><div class="metric-label">Capital por recuperar</div><div class="metric-value" id="loanRecoveryGap">—</div><div class="metric-sub">Faltante para cubrir la deuda</div></div>
+          <div class="metric"><div class="metric-label">Disponibilidad conjunta</div><div class="metric-value" id="loanCombinedAvailable">—</div><div class="metric-sub">Liquidez AH + bolsillo Préstamo</div></div>
+        </div>
+        <div class="inline-note" id="loanRecoveryCaption"></div>
+        <progress id="loanRecoveryProgress" value="0" max="100" aria-label="Porcentaje de capital recuperado"></progress>
+        <p class="inline-note">Recuperar dinero en el bolsillo no cancela la deuda. Solo una devolución efectiva al acreedor reduce el pasivo.</p>
+      </div>
       <div class="card">
-        <div class="section-heading"><div><h2>Estado de las cuentas</h2><p>Sin saldos de apertura ni movimientos importados.</p></div><button class="secondary" type="button" data-tab-link="accounts">Administrar cuentas</button></div>
+        <div class="section-heading"><div><h2>Gastos directos por destino</h2><p id="expenseDestinationPeriod">Mes actual · movimientos confirmados; sin transferencias ni obligaciones pendientes.</p></div></div>
+        <div class="metrics-grid" id="expenseDestinationGrid"></div>
+        <div id="expenseDestinationReview" class="inline-note"></div>
+      </div>
+      <div class="card">
+        <div class="section-heading"><div><h2>Estado de las cuentas</h2><p>Saldos de activos y pasivos registrados. El bolsillo Préstamo no forma parte de la caja operativa.</p></div><button class="secondary" type="button" data-tab-link="accounts">Administrar cuentas</button></div>
         <div id="dashboardAccounts" class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>
       </div>
       <div class="card">
@@ -524,7 +543,13 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
 });
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
-const state={accounts:[],categories:[],parties:[],transactions:[],transfers:[],payables:[],receivables:[],reconciliations:[],budgets:[],recurring:[],documents:[],audit:[],categoryFilter:'all',obligationTab:'payables'};
+const state={accounts:[],categories:[],parties:[],transactions:[],monthlyExpenses:[],transfers:[],payables:[],receivables:[],reconciliations:[],budgets:[],recurring:[],documents:[],audit:[],categoryFilter:'all',obligationTab:'payables'};
+const OPERATING_ACCOUNT_IDS=new Set(['97c3a8a3-b314-4c34-9261-6bd6d7e6c014','484e4780-83e7-4974-aee3-c7ed47ea9878','4faa8faa-58a3-4548-b023-1975a6056aaa']);
+const LOAN_POCKET_ID='d230bc49-4dc0-499c-87b5-f6acafaed120';
+const LOAN_DEBT_ID='0a7108e4-5017-4d8d-a87a-8aa78dc039e8';
+const EXPENSE_DESTINATIONS=['AvoHouse','Personal','Vehículos','Emilie'];
+const EXPENSE_TYPES=['expense','adjustment_expense'];
+const TRANSACTION_SELECT='*,finance_transaction_tags(finance_tags(name))';
 let entering=false,noticeTimer=null;
 
 const accountTypes={
@@ -584,6 +609,42 @@ function switchTab(tab){
  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.dataset.panel===tab));
  window.ahAdminHeaderSyncContentOffset?.();
 }
+function exactMoney(v){return fmtExact.format(Number(v)||0)}
+function operatingLiquidity(accounts){return accounts.filter(a=>OPERATING_ACCOUNT_IDS.has(a.id)&&a.is_active&&!isLiability(a)).reduce((sum,a)=>sum+Math.round(Number(a.current_balance||0)*100),0)/100}
+function recoverySummary(accounts){
+ const pocket=accounts.find(a=>a.id===LOAN_POCKET_ID),debt=accounts.find(a=>a.id===LOAN_DEBT_ID);
+ if(!pocket||!debt)return null;
+ const balance=Number(pocket.current_balance||0),owed=Math.max(0,Number(debt.current_balance||0));
+ return {balance,owed,gap:Math.max(0,Math.round((owed-balance)*100)/100),combined:Math.round((operatingLiquidity(accounts)+balance)*100)/100,pct:owed>0?Math.max(0,Math.min(100,balance/owed*100)):100};
+}
+function expenseDestination(t){
+ if(!EXPENSE_TYPES.includes(t.transaction_type))return '—';
+ const names=[...new Set((t.finance_transaction_tags||[]).map(x=>x.finance_tags?.name).filter(Boolean))];
+ const known=names.filter(name=>EXPENSE_DESTINATIONS.includes(name));
+ return known.length===1?known[0]:known.length>1?'Por revisar':'Sin clasificar';
+}
+function expenseDestinationTotals(rows){
+ const totals=Object.fromEntries([...EXPENSE_DESTINATIONS,'Sin clasificar','Por revisar'].map(name=>[name,0]));
+ for(const t of rows){if(t.status==='confirmed'&&EXPENSE_TYPES.includes(t.transaction_type)){totals[expenseDestination(t)]+=Math.round(Number(t.amount||0)*100)}}
+ return Object.fromEntries(Object.entries(totals).map(([name,cents])=>[name,cents/100]));
+}
+function renderRecovery(){
+ const data=recoverySummary(state.accounts);
+ $('loanRecoveryCard').classList.toggle('hidden',!data);
+ if(!data)return;
+ $('loanPocketBalance').textContent=exactMoney(data.balance);
+ $('loanDebtBalance').textContent=exactMoney(data.owed);
+ $('loanRecoveryGap').textContent=exactMoney(data.gap);
+ $('loanCombinedAvailable').textContent=exactMoney(data.combined);
+ $('loanRecoveryProgress').value=data.pct;
+ $('loanRecoveryCaption').textContent=data.owed>0?'Capital disponible respecto a la deuda: '+data.pct.toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})+' %':'No hay capital pendiente de devolver.';
+}
+function renderExpenseDestinations(){
+ const totals=expenseDestinationTotals(state.monthlyExpenses);
+ $('expenseDestinationPeriod').textContent='Mes actual ('+today().slice(0,7)+') · movimientos confirmados; no incluye transferencias ni obligaciones pendientes.';
+ $('expenseDestinationGrid').innerHTML=EXPENSE_DESTINATIONS.map(name=>'<div class="metric"><div class="metric-label">'+escapeHtml(name)+'</div><div class="metric-value">'+exactMoney(totals[name])+'</div></div>').join('');
+ $('expenseDestinationReview').textContent='Total gastos directos: '+exactMoney(Object.values(totals).reduce((a,b)=>a+b,0))+' · Sin clasificar: '+exactMoney(totals['Sin clasificar'])+' · Etiquetas en conflicto: '+exactMoney(totals['Por revisar'])+'.';
+}
 function renderDashboard(){
  const assets=state.accounts.filter(a=>!isLiability(a)).reduce((s,a)=>s+Number(a.current_balance||0),0);
  const debtAccounts=state.accounts.filter(isLiability).reduce((s,a)=>s+Math.max(0,Number(a.current_balance||0)),0);
@@ -591,10 +652,11 @@ function renderDashboard(){
  const receivables=state.receivables.filter(p=>p.status!=='cancelled').reduce((s,p)=>s+Number(p.outstanding_amount||0),0);
  const now=today(),month=now.slice(0,7);
  const directIncome=state.transactions.filter(t=>t.status==='confirmed'&&['income','adjustment_income'].includes(t.transaction_type)&&String(t.transaction_date).startsWith(month)).reduce((s,t)=>s+Number(t.amount),0);
- const directExpenses=state.transactions.filter(t=>t.status==='confirmed'&&['expense','adjustment_expense'].includes(t.transaction_type)&&String(t.transaction_date).startsWith(month)).reduce((s,t)=>s+Number(t.amount),0);
+ const directExpenses=state.monthlyExpenses.reduce((s,t)=>s+Number(t.amount),0);
  const monthReceivables=state.receivables.filter(r=>r.status!=='cancelled'&&String(r.issue_date).startsWith(month)).reduce((s,r)=>s+Number(r.amount),0);
  const monthPayables=state.payables.filter(r=>r.status!=='cancelled'&&String(r.issue_date).startsWith(month)).reduce((s,r)=>s+Number(r.amount),0);
- $('metricAvailable').textContent=money(assets);
+ $('metricAvailable').textContent=exactMoney(operatingLiquidity(state.accounts));
+ renderRecovery();renderExpenseDestinations();
  $('metricPayables').textContent=money(payables);
  $('metricReceivables').textContent=money(receivables);
  $('metricDebt').textContent=money(debtAccounts);
@@ -604,9 +666,9 @@ function renderDashboard(){
  $('metricNet').textContent=money(assets+receivables-payables-debtAccounts);
 
  const active=state.accounts.filter(a=>a.is_active);
- $('dashboardAccounts').innerHTML=active.length?'<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="numeric">Saldo actual</th></tr></thead><tbody>'+active.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.institution||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td class="numeric amount-cell">'+money(a.current_balance)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>';
+ $('dashboardAccounts').innerHTML=active.length?'<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="numeric">Saldo actual</th></tr></thead><tbody>'+active.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.institution||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td class="numeric amount-cell">'+exactMoney(a.current_balance)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>';
  const recent=state.transactions.filter(t=>t.status==='confirmed').slice(0,6);
- $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
+ $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">'+escapeHtml(expenseDestination(t))+'</div>':'')+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
  const recurringDue=state.recurring.filter(isActiveRecurringExpense).map(x=>({...x,due_date:x.next_date,outstanding_amount:x.amount,_kind:'Programado',_name:x.title,_recurring:true}));
  const due=[...state.payables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por pagar',_name:x.party_name})),...state.receivables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por cobrar',_name:x.party_name})),...recurringDue].sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999')));
  const dueShown=due.slice(0,5);
@@ -615,7 +677,7 @@ function renderDashboard(){
 }
 function renderAccounts(){
  const rows=state.accounts;
- $('accountsTable').innerHTML=rows.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.account_reference||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td>'+escapeHtml(a.institution||'—')+'</td><td class="numeric amount-cell '+(Number(a.current_balance)<0?'negative':'')+'">'+money(a.current_balance)+'</td><td>'+statusPill(a.is_active?'Activa':'Inactiva',a.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-account" data-id="'+a.id+'">'+(a.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay cuentas creadas.');
+ $('accountsTable').innerHTML=rows.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.account_reference||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td>'+escapeHtml(a.institution||'—')+'</td><td class="numeric amount-cell '+(Number(a.current_balance)<0?'negative':'')+'">'+exactMoney(a.current_balance)+'</td><td>'+statusPill(a.is_active?'Activa':'Inactiva',a.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-account" data-id="'+a.id+'">'+(a.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay cuentas creadas.');
  $('accountsEmpty').classList.toggle('hidden',rows.length>0);
 }
 function renderCategories(){
@@ -631,7 +693,7 @@ function renderTransactions(){
  const rows=state.transactions;
  $('transactionsTable').innerHTML=rows.map(t=>{
   const neg=['expense','payable_payment','adjustment_expense'].includes(t.transaction_type);
-  return '<tr><td>'+dateText(t.transaction_date)+'</td><td><div class="row-main">'+escapeHtml(t.description)+'</div><div class="row-sub">'+escapeHtml(t.reference_number||'')+'</div></td><td>'+escapeHtml(movementLabels[t.transaction_type]||t.transaction_type)+'<div class="row-sub">'+escapeHtml(sourceLabels[t.source]||t.source)+'</div></td><td>'+escapeHtml(accountName(t.account_id))+'</td><td>'+escapeHtml(categoryName(t.category_id))+'</td><td class="numeric amount-cell '+(neg?'negative':'positive')+'">'+(neg?'−':'+')+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmado':'Anulado',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transaction" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>';
+  return '<tr><td>'+dateText(t.transaction_date)+'</td><td><div class="row-main">'+escapeHtml(t.description)+'</div><div class="row-sub">'+escapeHtml(t.reference_number||'')+'</div></td><td>'+escapeHtml(movementLabels[t.transaction_type]||t.transaction_type)+'<div class="row-sub">'+escapeHtml(sourceLabels[t.source]||t.source)+'</div></td><td>'+escapeHtml(accountName(t.account_id))+'</td><td>'+escapeHtml(categoryName(t.category_id))+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">Destino: '+escapeHtml(expenseDestination(t))+'</div>':'')+'</td><td class="numeric amount-cell '+(neg?'negative':'positive')+'">'+(neg?'−':'+')+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmado':'Anulado',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transaction" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>';
  }).join('')||emptyRow(8,'No hay movimientos registrados.');
  $('transactionsEmpty').classList.toggle('hidden',rows.length>0);
 }
@@ -703,12 +765,24 @@ function renderAudit(){
 function renderAll(){
  fillSelects();renderDashboard();renderAccounts();renderCategories();renderParties();renderTransactions();renderTransfers();renderPayables();renderReceivables();renderReconciliations();renderBudgets();renderRecurring();renderDocuments();renderAudit();
 }
+async function loadMonthlyExpenses(){
+ const start=today().slice(0,7)+'-01';
+ const [year,month]=start.split('-').map(Number);
+ const end=String(month===12?year+1:year)+'-'+String(month===12?1:month+1).padStart(2,'0')+'-01';
+ const rows=[],pageSize=500;
+ for(let offset=0;;offset+=pageSize){
+  const {data,error}=await db.from('finance_transactions').select('id,transaction_type,status,amount,finance_transaction_tags(finance_tags(name))').eq('status','confirmed').in('transaction_type',EXPENSE_TYPES).gte('transaction_date',start).lt('transaction_date',end).order('id').range(offset,offset+pageSize-1);
+  if(error)throw new Error('No se pudieron cargar los gastos del mes: '+error.message);
+  rows.push(...(data||[]));
+  if(!data||data.length<pageSize)return rows;
+ }
+}
 async function loadAll(){
  const specs=[
   ['accounts',db.from('finance_account_balances').select('*').order('display_order').order('name')],
   ['categories',db.from('finance_categories').select('*').order('direction').order('display_order').order('name')],
   ['parties',db.from('finance_parties').select('*').order('name')],
-  ['transactions',db.from('finance_transactions').select('*').order('transaction_date',{ascending:false}).order('created_at',{ascending:false}).limit(300)],
+  ['transactions',db.from('finance_transactions').select(TRANSACTION_SELECT).order('transaction_date',{ascending:false}).order('created_at',{ascending:false}).limit(300)],
   ['transfers',db.from('finance_transfers').select('*').order('transfer_date',{ascending:false}).limit(150)],
   ['payables',db.from('finance_payables_status').select('*').order('due_date',{ascending:true}).limit(300)],
   ['receivables',db.from('finance_receivables_status').select('*').order('due_date',{ascending:true}).limit(300)],
@@ -718,8 +792,9 @@ async function loadAll(){
   ['documents',db.from('finance_documents').select('*').order('created_at',{ascending:false}).limit(200)],
   ['audit',db.from('finance_audit_log').select('*').order('changed_at',{ascending:false}).limit(100)]
  ];
- const results=await Promise.all(specs.map(async ([key,q])=>({key,result:await q})));
+ const [results,monthlyExpenses]=await Promise.all([Promise.all(specs.map(async ([key,q])=>({key,result:await q}))),loadMonthlyExpenses()]);
  for(const {key,result} of results){if(result.error)throw new Error('No se pudo cargar '+key+': '+result.error.message);state[key]=result.data||[];}
+ state.monthlyExpenses=monthlyExpenses;
  renderAll();
  window.ahAdminHeaderSyncContentOffset?.();
 }
