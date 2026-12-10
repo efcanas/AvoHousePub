@@ -304,6 +304,13 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .admin-song-modes { display:flex; gap:8px; margin-top:10px; }
+    .admin-song-modes button { flex:1; margin:0; min-width:0; background:rgba(255,255,255,.07); color:var(--muted); border:1px solid rgba(255,255,255,.12); }
+    .admin-song-modes button[aria-pressed="true"] { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+    #adminSingerField { margin-top:8px; }
+    #adminSingerField label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+    #adminSingerField input { margin:0; }
+
     .admin-song-search {
       display: block;
       margin-top: 12px;
@@ -865,8 +872,16 @@
         <h3 style="margin:0;">Añadir canción</h3>
         <span class="muted">ADMINISTRADOR</span>
       </div>
+      <div class="admin-song-modes" role="group" aria-label="Tipo de canción">
+        <button id="adminListenMode" type="button" aria-pressed="true">Para oír</button>
+        <button id="adminSingMode" type="button" aria-pressed="false" disabled>Para cantar</button>
+      </div>
       <div class="admin-song-search">
         <input id="adminSongSearch" type="search" placeholder="Escribe al menos 2 letras de artista o canción…" autocomplete="off" aria-label="Buscar canción o artista">
+      </div>
+      <div id="adminSingerField" hidden>
+        <label for="adminSingerName">Nombre del intérprete (opcional)</label>
+        <input id="adminSingerName" type="text" maxlength="80" placeholder="Nombre o nickname" autocomplete="off">
       </div>
       <div id="adminSongResults" class="admin-song-results"></div>
       <div id="adminSongStatus" class="admin-song-status"></div>
@@ -1018,6 +1033,8 @@
     karaokeEnabledBtn.classList.toggle("mode-action-disable", karaokeEnabled);
     karaokeEnabledBtn.classList.toggle("mode-action-enable", !karaokeEnabled);
     karaokeEnabledBtn.disabled=false;
+    document.getElementById("adminSingMode").disabled = !karaokeEnabled;
+    if (!karaokeEnabled && adminSongKind === "karaoke") setAdminSongKind("music");
   }
   karaokeEnabledBtn.addEventListener("click",async()=>{
     karaokeEnabledBtn.disabled=true;
@@ -1126,6 +1143,8 @@
     if (adminSearchInput) {
       adminSearchInput.value = "";
       clearTimeout(adminSongSearchTimer);
+      setAdminSongKind("music", false);
+      document.getElementById("adminSingMode").disabled = true;
     }
     const adminSearchResults = document.getElementById("adminSongResults");
     if (adminSearchResults) adminSearchResults.innerHTML = "";
@@ -1295,12 +1314,32 @@
   }
 
   let adminSongSearchTimer = null;
+  let adminSongKind = "music";
+  let adminSongSearchGeneration = 0;
+  let adminSongQueueBusy = false;
+
+  function setAdminSongKind(kind, refresh=true) {
+    if (kind === "karaoke" && !karaokeEnabled) return;
+    adminSongKind = kind;
+    ++adminSongSearchGeneration;
+    clearTimeout(adminSongSearchTimer);
+    document.getElementById("adminListenMode").setAttribute("aria-pressed", String(kind === "music"));
+    document.getElementById("adminSingMode").setAttribute("aria-pressed", String(kind === "karaoke"));
+    document.getElementById("adminSingerField").hidden = kind !== "karaoke";
+    if (kind === "music") document.getElementById("adminSingerName").value = "";
+    document.getElementById("adminSongResults").innerHTML = "";
+    document.getElementById("adminSongStatus").textContent = "";
+    if (refresh) searchAdminSongs();
+  }
+
 
   async function searchAdminSongs() {
     const input = document.getElementById("adminSongSearch");
     const results = document.getElementById("adminSongResults");
     const status = document.getElementById("adminSongStatus");
     const q = input.value.trim();
+    const kind = adminSongKind;
+    const generation = ++adminSongSearchGeneration;
 
     if (q.length < 2) {
       results.innerHTML = "";
@@ -1313,10 +1352,10 @@
     status.textContent = "Buscando…";
 
     const { data, error } = await db.rpc("ahtv_buscar_canciones", {
-      p_query: q, p_kind: "music"
+      p_query: q, p_kind: kind
     });
 
-    if (input.value.trim() !== q) return;
+    if (input.value.trim() !== q || generation !== adminSongSearchGeneration || kind !== adminSongKind) return;
 
     if (error) {
       console.error(error);
@@ -1346,7 +1385,7 @@
     ).join("");
 
     results.querySelectorAll(".admin-queue-btn").forEach((btn,index)=>{
-      btn.addEventListener("click",()=>queueAdminSong(data[index],btn));
+      btn.addEventListener("click",()=>queueAdminSong(data[index],btn,kind));
     });
   }
 
@@ -1361,14 +1400,27 @@
     }, 180);
   }
 
-  async function queueAdminSong(song, button) {
+  async function queueAdminSong(song, button, kind) {
+    if (adminSongQueueBusy || kind !== adminSongKind) return;
+    adminSongQueueBusy = true;
+    const searchInput = document.getElementById("adminSongSearch");
+    const queryAtClick = searchInput.value;
+    const singerInput = document.getElementById("adminSingerName");
+    const singerAtClick = singerInput.value;
     button.disabled = true;
     button.textContent = "AÑADIENDO…";
     const status = document.getElementById("adminSongStatus");
 
-    const { data, error } = await db.rpc("ahtv_admin_queue_song", {
-      p_song_id: song.id
-    });
+    let data, error;
+    try {
+      ({data,error} = await (kind === "karaoke"
+        ? db.rpc("ahtv_admin_queue_karaoke", {p_song_id:song.id, p_singer:singerAtClick.trim() || null})
+        : db.rpc("ahtv_admin_queue_song", {p_song_id:song.id})));
+    } catch (e) {
+      error = e;
+    } finally {
+      adminSongQueueBusy = false;
+    }
 
     if (error) {
       console.error(error);
@@ -1380,17 +1432,21 @@
     }
 
     status.className = "admin-song-status ok";
-    status.textContent = `“${song.artist} — ${song.title}” añadida a la cola en la posición ${data?.queue_position || "?"}.`;
+    status.textContent = kind === "karaoke"
+      ? `“${song.artist} — ${song.title}” en cola de karaoke, lista para cantar.`
+      : `“${song.artist} — ${song.title}” añadida a la cola en la posición ${data?.queue_position || "?"}.`;
     button.disabled = false;
     button.textContent = "PONER EN COLA";
 
     // Limpiar la búsqueda solo después de añadir correctamente la canción.
-    const searchInput = document.getElementById("adminSongSearch");
-    const searchResults = document.getElementById("adminSongResults");
-    clearTimeout(adminSongSearchTimer);
-    searchInput.value = "";
-    searchResults.innerHTML = "";
-    searchInput.focus();
+    if (kind === adminSongKind && queryAtClick === searchInput.value && singerAtClick === singerInput.value) {
+      ++adminSongSearchGeneration;
+      clearTimeout(adminSongSearchTimer);
+      searchInput.value = "";
+      singerInput.value = "";
+      document.getElementById("adminSongResults").innerHTML = "";
+      searchInput.focus();
+    }
 
     await loadRequests();
   }
@@ -2123,7 +2179,7 @@
 
     const { data, error } = await db
       .from("requests")
-      .select("id,status,requested_at,accepted_at,started_at,queue_position,song_id,user_id,username_snapshot,karaoke_confirmed_at,songs(artist,title,catalog_kind)")
+      .select("id,status,requested_at,accepted_at,started_at,queue_position,song_id,user_id,username_snapshot,client_token,karaoke_confirmed_at,songs(artist,title,catalog_kind)")
       .in("status", ["pending", "authorized", "accepted", "playing"])
       .order("requested_at", { ascending: true });
 
@@ -2184,7 +2240,7 @@
 
         const user = document.createElement("div");
         user.className = "request-user";
-        user.textContent = request.username_snapshot || "Usuario no identificado";
+        user.textContent = request.username_snapshot || (String(request.client_token || "").startsWith("admin-karaoke:") ? "Administrador" : "Usuario no identificado");
 
         const meta = document.createElement("div");
         meta.className = "meta pending-type-time";
@@ -2243,7 +2299,7 @@
 
         const user = document.createElement("div");
         user.className = "request-user";
-        user.textContent = request.username_snapshot || "Usuario no identificado";
+        user.textContent = request.username_snapshot || (String(request.client_token || "").startsWith("admin-karaoke:") ? "Administrador" : "Usuario no identificado");
 
         const meta = document.createElement("div");
         meta.className = "ok";
@@ -2269,7 +2325,7 @@
 
         const user = document.createElement("div");
         user.className = "request-user";
-        user.textContent = request.username_snapshot || "Usuario no identificado";
+        user.textContent = request.username_snapshot || (String(request.client_token || "").startsWith("admin-karaoke:") ? "Administrador" : "Usuario no identificado");
 
         const meta = document.createElement("div");
         meta.className = "meta queue-position-time";
@@ -2577,6 +2633,8 @@ async function init() {
   loginBtn.addEventListener("click", () => login());
 
   const adminSongSearch = document.getElementById("adminSongSearch");
+  document.getElementById("adminListenMode").addEventListener("click",()=>setAdminSongKind("music"));
+  document.getElementById("adminSingMode").addEventListener("click",()=>setAdminSongKind("karaoke"));
   adminSongSearch.addEventListener("input", scheduleAdminSongSearch);
   adminSongSearch.addEventListener("keydown", e => {
     if (e.key === "Enter") {
