@@ -377,16 +377,35 @@ td.numeric,th.numeric{text-align:right;white-space:nowrap;font-variant-numeric:t
             <div class="form-grid">
               <div><label for="reconciliationAccount">Cuenta</label><select id="reconciliationAccount" required></select></div>
               <div><label for="reconciliationDate">Fecha de corte</label><input id="reconciliationDate" type="date" required></div>
-              <div><label for="reconciliationBook">Saldo según AHP</label><input id="reconciliationBook" type="number" step="0.01" readonly value="0"></div>
+              <div><label for="reconciliationBook">Saldo según AHP al corte</label><input id="reconciliationBook" type="number" step="0.01" readonly></div>
               <div><label for="reconciliationStatement">Saldo real / extracto</label><input id="reconciliationStatement" type="number" step="0.01" required value="0"></div>
               <div class="wide"><label for="reconciliationNotes">Observaciones</label><textarea id="reconciliationNotes" maxlength="1500"></textarea></div>
             </div>
-            <div class="form-help">El saldo de AHP se toma de la cuenta seleccionada al momento de guardar. Las diferencias no se ajustan automáticamente: deben analizarse y justificarse.</div>
+            <div class="form-help">El saldo de AHP corresponde al cierre de la fecha seleccionada. Registra el saldo real de ese mismo corte. Guardar no modifica el saldo de la cuenta; las diferencias deben justificarse y resolverse por separado.</div>
             <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="reconciliationForm">Cancelar</button><button class="primary" id="reconciliationSaveBtn" type="submit">Guardar conciliación</button></div>
           </form>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Fecha de corte</th><th class="numeric">Saldo AHP</th><th class="numeric">Saldo real</th><th class="numeric">Diferencia</th><th>Estado</th><th></th></tr></thead><tbody id="reconciliationsTable"></tbody></table></div>
-        <div id="reconciliationsEmpty" class="empty-state"><strong>No hay conciliaciones registradas</strong>El arqueo final de cuentas se hará después de definir los saldos iniciales.</div>
+        <div id="reconciliationResolutionForm" class="form-panel hidden">
+          <h3>Resolver diferencia</h3>
+          <form id="financeReconciliationResolutionForm">
+            <input id="reconciliationResolutionId" type="hidden">
+            <p id="reconciliationResolutionSummary" class="form-help"></p>
+            <div class="form-grid">
+              <div><label for="reconciliationResolutionKind">Origen de la diferencia</label><select id="reconciliationResolutionKind"><option value="adjustment">Sin causa identificada — ajuste</option><option value="explained">Ingreso o gasto identificado</option></select></div>
+              <div><label for="reconciliationResolutionCategory">Categoría</label><select id="reconciliationResolutionCategory" required></select></div>
+              <div><label for="reconciliationResolutionTag">Destino</label><select id="reconciliationResolutionTag" required></select></div>
+              <div><label for="reconciliationResolutionDescription">Concepto</label><input id="reconciliationResolutionDescription" maxlength="240" required></div>
+              <div class="wide"><label for="reconciliationResolutionNotes">Justificación / observaciones</label><textarea id="reconciliationResolutionNotes" maxlength="1000" required></textarea></div>
+            </div>
+            <div class="form-help">Solo se genera un movimiento por la diferencia original. Si el saldo del corte cambió desde el arqueo, no se permite ajustar nuevamente hasta revisar los registros.</div>
+            <div class="form-actions"><button class="secondary" type="button" data-action="cancel-form" data-form="reconciliationResolutionForm">Cancelar</button><button class="primary" id="reconciliationResolutionSave" type="submit">Aplicar y conciliar</button></div>
+          </form>
+        </div>
+        <div class="form-grid"><div><label for="reconciliationFilter">Historial por cuenta</label><select id="reconciliationFilter"><option value="">Todas las cuentas</option></select></div></div>
+        <div id="reconciliationMetrics" class="metrics-grid"></div>
+        <p class="form-help">Acumulados de diferencias sin causa identificada, ajustadas o pendientes. Los ingresos y gastos identificados se conservan en el historial pero no se suman como faltantes o sobrantes sin justificar.</p>
+        <div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Fecha de corte</th><th class="numeric">Saldo AHP original</th><th class="numeric">Saldo real</th><th class="numeric">Diferencia detectada</th><th>Resolución</th><th class="numeric">Pendiente</th><th>Estado</th><th></th></tr></thead><tbody id="reconciliationsTable"></tbody></table></div>
+        <div id="reconciliationsEmpty" class="empty-state"><strong>No hay conciliaciones registradas para esta cuenta</strong></div>
       </div>
     </section>
 
@@ -543,7 +562,7 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
 });
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
-const state={accounts:[],categories:[],parties:[],transactions:[],monthlyExpenses:[],transfers:[],payables:[],receivables:[],reconciliations:[],budgets:[],recurring:[],documents:[],audit:[],categoryFilter:'all',obligationTab:'payables'};
+const state={accounts:[],categories:[],parties:[],transactions:[],monthlyExpenses:[],transfers:[],payables:[],receivables:[],reconciliations:[],reconciliationTags:[],budgets:[],recurring:[],documents:[],audit:[],categoryFilter:'all',obligationTab:'payables'};
 const OPERATING_ACCOUNT_IDS=new Set(['97c3a8a3-b314-4c34-9261-6bd6d7e6c014','484e4780-83e7-4974-aee3-c7ed47ea9878','4faa8faa-58a3-4548-b023-1975a6056aaa']);
 const LOAN_POCKET_ID='d230bc49-4dc0-499c-87b5-f6acafaed120';
 const LOAN_DEBT_ID='0a7108e4-5017-4d8d-a87a-8aa78dc039e8';
@@ -596,6 +615,7 @@ function updateSelect(id,html,keep=true){
 function fillSelects(){
  updateSelect('txAccount',accountOptions());updateSelect('transferFrom',accountOptions());updateSelect('transferTo',accountOptions());
  updateSelect('settlementAccount',accountOptions());updateSelect('reconciliationAccount',accountOptions());
+ updateSelect('reconciliationFilter','<option value="">Todas las cuentas</option>'+state.accounts.map(a=>'<option value="'+a.id+'">'+escapeHtml(a.name)+'</option>').join(''));
  updateSelect('txParty',partyOptions());updateSelect('payableParty',partyOptions());updateSelect('receivableParty',partyOptions());
  updateSelect('txCategory',categoryOptions('expense'));updateSelect('payableCategory',categoryOptions('expense'));
  updateSelect('receivableCategory',categoryOptions('income'));updateSelect('budgetCategory',categoryOptions('expense'));
@@ -718,8 +738,57 @@ function renderReceivables(){
  $('receivablesEmpty').classList.toggle('hidden',state.receivables.length>0);
 }
 function renderReconciliations(){
- $('reconciliationsTable').innerHTML=state.reconciliations.map(r=>'<tr><td>'+escapeHtml(accountName(r.account_id))+'</td><td>'+dateText(r.period_end)+'</td><td class="numeric">'+money(r.book_balance)+'</td><td class="numeric">'+money(r.statement_balance)+'</td><td class="numeric amount-cell '+(Math.abs(Number(r.difference))<0.01?'positive':'negative')+'">'+money(r.difference)+'</td><td>'+statusPill(r.status==='reconciled'?'Conciliada':r.status==='needs_review'?'Revisar':'Borrador',r.status==='reconciled'?'good':r.status==='needs_review'?'warn':'')+'</td><td>'+(r.status==='draft'?'<button class="table-action" data-action="confirm-reconciliation" data-id="'+r.id+'">Confirmar</button>':'—')+'</td></tr>').join('')||emptyRow(7,'No hay conciliaciones registradas.');
- $('reconciliationsEmpty').classList.toggle('hidden',state.reconciliations.length>0);
+ const account=$('reconciliationFilter').value,rows=state.reconciliations.filter(r=>!account||r.account_id===account);
+ const totals=prefix=>rows.filter(r=>String(r.period_end).startsWith(prefix)).reduce((acc,r)=>{
+  const d=Number(r.difference)||0;
+  if(r.resolution_kind!=='explained'){acc[0]+=Math.max(0,-d);acc[1]+=Math.max(0,d);}
+  return acc;
+ },[0,0]);
+ const m=totals(today().slice(0,7)),y=totals(today().slice(0,4));
+ $('reconciliationMetrics').innerHTML=[['Diferencias negativas · mes',m[0]],['Diferencias positivas · mes',m[1]],['Diferencias negativas · año',y[0]],['Diferencias positivas · año',y[1]]].map(([label,value])=>'<div class="metric"><div class="metric-label">'+escapeHtml(label)+'</div><div class="metric-value">'+money(value)+'</div><div class="metric-sub">Sin causa identificada</div></div>').join('');
+ $('reconciliationsTable').innerHTML=rows.map(r=>{
+  const diff=Number(r.difference)||0,done=r.status==='reconciled',t=r.resolution_transaction;
+  const kind=r.resolution_kind==='explained'?'Movimiento identificado':r.resolution_kind==='adjustment'?'Ajuste aplicado':done?'Sin diferencia':'Pendiente de revisión';
+  const details=t?'<div class="row-sub">'+escapeHtml(t.description)+' · '+money(t.amount)+' · '+dateText(t.transaction_date)+'</div>':'';
+  const action=r.status==='needs_review'&&diff!==0?'<button class="table-action" data-action="resolve-reconciliation" data-id="'+r.id+'">Resolver</button>':r.status==='draft'?'<button class="table-action" data-action="confirm-reconciliation" data-id="'+r.id+'">Confirmar</button>':done&&r.resolution_transaction_id?'<button class="table-action" data-action="reopen-reconciliation" data-id="'+r.id+'">Revisar vínculo</button>':'—';
+  return '<tr><td><div class="row-main">'+escapeHtml(accountName(r.account_id))+'</div>'+(r.notes?'<div class="row-sub">'+escapeHtml(r.notes)+'</div>':'')+'</td><td>'+dateText(r.period_end)+'</td><td class="numeric">'+money(r.book_balance)+'</td><td class="numeric">'+money(r.statement_balance)+'</td><td class="numeric amount-cell '+(diff<0?'negative':'positive')+'">'+money(diff)+'</td><td>'+escapeHtml(kind)+details+'</td><td class="numeric amount-cell '+(done?'positive':'negative')+'">'+money(done?0:diff)+'</td><td>'+statusPill(done?'Conciliada':r.status==='needs_review'?'Revisar':'Borrador',done?'good':r.status==='needs_review'?'warn':'')+'</td><td>'+action+'</td></tr>';
+ }).join('')||emptyRow(9,'No hay conciliaciones registradas.');
+ $('reconciliationsEmpty').classList.toggle('hidden',rows.length>0);
+}
+async function loadReconciliations(){
+ const rows=[],pageSize=500;
+ for(let offset=0;;offset+=pageSize){
+  const {data,error}=await db.from('finance_reconciliations').select('*,resolution_transaction:finance_transactions!finance_reconciliations_resolution_transaction_id_fkey(id,description,amount,transaction_date)').order('period_end',{ascending:false}).order('id').range(offset,offset+pageSize-1);
+  if(error)throw new Error('No se pudieron cargar las conciliaciones: '+error.message);
+  rows.push(...(data||[]));
+  if(!data||data.length<pageSize)return rows;
+ }
+}
+let reconciliationBookRequest=0;
+async function refreshReconciliationBook(){
+ const req=++reconciliationBookRequest,account=$('reconciliationAccount').value,date=$('reconciliationDate').value;
+ $('reconciliationBook').value='';setStatusButton('reconciliationSaveBtn',true);
+ if(!account||!date)return;
+ const {data,error}=await db.rpc('finance_reconciliation_balance_at',{p_account_id:account,p_date:date});
+ if(req!==reconciliationBookRequest)return;
+ if(error){showNotice(error.message,'error');return;}
+ $('reconciliationBook').value=Number(data).toFixed(2);setStatusButton('reconciliationSaveBtn',false);
+}
+function openReconciliationResolution(id){
+ const r=state.reconciliations.find(x=>x.id===id),a=r&&state.accounts.find(x=>x.id===r.account_id);
+ if(!r||!a||r.status!=='needs_review'||!Number(r.difference))return;
+ const dir=(isLiability(a)?Number(r.difference)<0:Number(r.difference)>0)?'income':'expense';
+ $('financeReconciliationResolutionForm').reset();
+ $('reconciliationResolutionId').value=r.id;
+ $('reconciliationResolutionSummary').textContent=a.name+' · '+dateText(r.period_end)+' · Diferencia '+money(r.difference)+' · '+(dir==='income'?'Ingreso':'Gasto')+' por '+money(Math.abs(Number(r.difference)));
+ $('reconciliationResolutionCategory').innerHTML=categoryOptions(dir);
+ const defaultCat=state.categories.find(c=>c.is_active&&c.direction===dir&&c.name===(dir==='income'?'Sobrantes de caja':'Ajustes de caja'));
+ if(defaultCat&&a.account_type==='cash')$('reconciliationResolutionCategory').value=defaultCat.id;
+ $('reconciliationResolutionTag').innerHTML='<option value="">Seleccionar destino…</option>'+state.reconciliationTags.filter(t=>t.is_active).map(t=>'<option value="'+t.id+'">'+escapeHtml(t.name)+'</option>').join('');
+ const ah=state.reconciliationTags.find(t=>t.is_active&&t.name==='AvoHouse');
+ if(ah&&OPERATING_ACCOUNT_IDS.has(a.id))$('reconciliationResolutionTag').value=ah.id;
+ $('reconciliationResolutionDescription').value='Ajuste de conciliación — '+a.name;
+ toggleForm('reconciliationForm',false);toggleForm('reconciliationResolutionForm',true);
 }
 function renderBudgets(){
  $('budgetsTable').innerHTML=state.budgets.map(b=>'<tr><td><div class="row-main">'+escapeHtml(b.name)+'</div></td><td>'+escapeHtml(periodLabels[b.period_type]||b.period_type)+'</td><td>'+dateText(b.start_date)+' – '+dateText(b.end_date)+'</td><td class="numeric amount-cell">'+money(b.amount)+'</td><td>'+statusPill(b.is_active?'Activo':'Inactivo',b.is_active?'good':'')+'</td><td><button class="table-action" data-action="toggle-budget" data-id="'+b.id+'">'+(b.is_active?'Desactivar':'Activar')+'</button></td></tr>').join('')||emptyRow(6,'No hay presupuestos creados.');
@@ -786,15 +855,15 @@ async function loadAll(){
   ['transfers',db.from('finance_transfers').select('*').order('transfer_date',{ascending:false}).limit(150)],
   ['payables',db.from('finance_payables_status').select('*').order('due_date',{ascending:true}).limit(300)],
   ['receivables',db.from('finance_receivables_status').select('*').order('due_date',{ascending:true}).limit(300)],
-  ['reconciliations',db.from('finance_reconciliations').select('*').order('period_end',{ascending:false}).limit(100)],
+  ['reconciliationTags',db.from('finance_tags').select('id,name,is_active').order('name')],
   ['budgets',db.from('finance_budgets').select('*').order('start_date',{ascending:false})],
   ['recurring',db.from('finance_recurring_rules').select('*').order('next_date')],
   ['documents',db.from('finance_documents').select('*').order('created_at',{ascending:false}).limit(200)],
   ['audit',db.from('finance_audit_log').select('*').order('changed_at',{ascending:false}).limit(100)]
  ];
- const [results,monthlyExpenses]=await Promise.all([Promise.all(specs.map(async ([key,q])=>({key,result:await q}))),loadMonthlyExpenses()]);
+ const [results,monthlyExpenses,reconciliations]=await Promise.all([Promise.all(specs.map(async ([key,q])=>({key,result:await q}))),loadMonthlyExpenses(),loadReconciliations()]);
  for(const {key,result} of results){if(result.error)throw new Error('No se pudo cargar '+key+': '+result.error.message);state[key]=result.data||[];}
- state.monthlyExpenses=monthlyExpenses;
+ state.monthlyExpenses=monthlyExpenses;state.reconciliations=reconciliations;
  renderAll();
  window.ahAdminHeaderSyncContentOffset?.();
 }
@@ -882,7 +951,7 @@ document.addEventListener('click',async event=>{
  }
  const b=event.target.closest('[data-action]');if(!b)return;
  const action=b.dataset.action,id=b.dataset.id;
- if(action==='toggle-form'){toggleForm(b.dataset.form);return;}
+ if(action==='toggle-form'){toggleForm(b.dataset.form);if(b.dataset.form==='reconciliationForm'&&!$('reconciliationForm').classList.contains('hidden')){toggleForm('reconciliationResolutionForm',false);$('reconciliationDate').value=$('reconciliationDate').value||today();await refreshReconciliationBook();}return;}
  if(action==='cancel-form'){toggleForm(b.dataset.form,false);return;}
  if(action==='new-transaction'){switchTab('transactions');closeAllForms();toggleForm('transactionForm',true);$('txDate').value=today();fillSelects();return;}
  if(action==='new-transfer'){switchTab('transactions');closeAllForms();toggleForm('transferForm',true);$('transferDate').value=today();fillSelects();return;}
@@ -927,6 +996,19 @@ document.addEventListener('click',async event=>{
   if(error){showNotice('No se pudo anular el registro: '+error.message,'error');return;}
   await loadAll();showNotice('Registro anulado; se conservó el historial.');return;
  }
+ if(action==='resolve-reconciliation'){openReconciliationResolution(id);return;}
+ if(action==='reopen-reconciliation'){
+  const r=state.reconciliations.find(x=>x.id===id);if(!r?.resolution_transaction_id)return;
+  if(!confirm('¿Desvincular el movimiento y dejar la conciliación pendiente de revisión? El movimiento seguirá afectando el saldo hasta que lo anules o corrijas.'))return;
+  b.disabled=true;
+  try{
+   const user=(await db.auth.getUser()).data.user;
+   const {data,error}=await db.from('finance_reconciliations').update({status:'needs_review',resolution_transaction_id:null,resolution_kind:null,confirmed_by:null,confirmed_at:null,updated_by:user.id}).eq('id',id).eq('resolution_transaction_id',r.resolution_transaction_id).eq('status','reconciled').select('id').maybeSingle();
+   if(error)throw error;if(!data)throw new Error('La conciliación cambió.');
+   await loadAll();showNotice('Conciliación reabierta. No se modificó ningún saldo.');
+  }catch(error){showNotice(error.message,'error');}finally{b.disabled=false;}
+  return;
+ }
  if(action==='confirm-reconciliation'){
   const row=state.reconciliations.find(x=>x.id===id);if(!row)return;
   const status=Math.abs(Number(row.difference))<0.01?'reconciled':'needs_review';
@@ -948,9 +1030,26 @@ $('categoryDirection').addEventListener('change',()=>{
  const dir=$('categoryDirection').value;
  updateSelect('categoryParent','<option value="">Sin categoría principal</option>'+state.categories.filter(c=>c.is_active&&c.direction===dir).map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join(''));
 });
-$('reconciliationAccount').addEventListener('change',()=>{
- const a=state.accounts.find(x=>x.id===$('reconciliationAccount').value);
- $('reconciliationBook').value=a?Number(a.current_balance||0).toFixed(2):'0';
+$('reconciliationAccount').addEventListener('change',refreshReconciliationBook);
+$('reconciliationDate').addEventListener('change',refreshReconciliationBook);
+$('reconciliationFilter').addEventListener('change',renderReconciliations);
+$('reconciliationResolutionKind').addEventListener('change',()=>{
+ const r=state.reconciliations.find(x=>x.id===$('reconciliationResolutionId').value);
+ if(!r)return;
+ $('reconciliationResolutionDescription').value=($('reconciliationResolutionKind').value==='explained'?'':'Ajuste de conciliación — '+accountName(r.account_id));
+ if($('reconciliationResolutionKind').value==='explained')$('reconciliationResolutionCategory').value='';
+});
+$('financeReconciliationResolutionForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const id=$('reconciliationResolutionId').value,r=state.reconciliations.find(x=>x.id===id);
+ if(!r||r.status!=='needs_review')return;
+ if(!confirm('¿Registrar el movimiento por '+money(Math.abs(Number(r.difference)))+' y resolver esta diferencia?'))return;
+ setStatusButton('reconciliationResolutionSave',true);
+ try{
+  const {error}=await db.rpc('finance_resolve_reconciliation',{p_reconciliation_id:id,p_category_id:$('reconciliationResolutionCategory').value,p_tag_id:$('reconciliationResolutionTag').value,p_description:$('reconciliationResolutionDescription').value.trim(),p_notes:$('reconciliationResolutionNotes').value.trim(),p_explained:$('reconciliationResolutionKind').value==='explained'});
+  if(error)throw error;
+  toggleForm('reconciliationResolutionForm',false);await loadAll();showNotice('Diferencia resuelta y movimiento vinculado.');
+ }catch(error){showNotice('No se pudo resolver: '+error.message,'error');}finally{setStatusButton('reconciliationResolutionSave',false);}
 });
 
 $('financeAccountForm').addEventListener('submit',async event=>{
@@ -1013,14 +1112,21 @@ $('settlementForm').addEventListener('submit',async event=>{
  finally{setStatusButton('settlementSaveBtn',false);}
 });
 $('financeReconciliationForm').addEventListener('submit',async event=>{
- event.preventDefault();const account=state.accounts.find(a=>a.id===$('reconciliationAccount').value);if(!account){showNotice('Selecciona una cuenta.','error');return;}
- const book=Number(account.current_balance||0),statement=Number($('reconciliationStatement').value||0),diff=statement-book;
- const data={account_id:account.id,period_end:$('reconciliationDate').value,book_balance:book,statement_balance:statement,status:Math.abs(diff)<0.01?'reconciled':'needs_review',notes:$('reconciliationNotes').value.trim()||null,created_by:(await db.auth.getUser()).data.user.id};
+ event.preventDefault();
+ const account=$('reconciliationAccount').value,date=$('reconciliationDate').value,displayed=$('reconciliationBook').value,statement=Number($('reconciliationStatement').value);
+ if(!account||!date||displayed===''||!Number.isFinite(statement)){showNotice('Selecciona una cuenta, fecha y saldo real válidos.','error');return;}
  setStatusButton('reconciliationSaveBtn',true);
- try{const user=(await db.auth.getUser()).data.user;if(data.status==='reconciled'){data.confirmed_by=user.id;data.confirmed_at=new Date().toISOString();}
+ try{
+  const {data:balance,error:balanceError}=await db.rpc('finance_reconciliation_balance_at',{p_account_id:account,p_date:date});
+  if(balanceError)throw balanceError;
+  if(Number(balance)!==Number(displayed)){await refreshReconciliationBook();throw new Error('El saldo del corte cambió. Comprueba los importes y vuelve a guardar.');}
+  const book=Number(balance),diff=Math.round((statement-book)*100)/100;
+  const user=(await db.auth.getUser()).data.user;
+  const data={account_id:account,period_end:date,book_balance:book,statement_balance:statement,status:diff===0?'reconciled':'needs_review',notes:$('reconciliationNotes').value.trim()||null,created_by:user.id};
+  if(data.status==='reconciled'){data.confirmed_by=user.id;data.confirmed_at=new Date().toISOString();}
   const {error}=await db.from('finance_reconciliations').insert(data);if(error)throw error;
-  showNotice(Math.abs(diff)<0.01?'Conciliación guardada sin diferencias.':'La conciliación quedó con una diferencia de '+money(diff)+' para revisión.');
-  $('reconciliationForm').classList.add('hidden');event.target.reset();await loadAll();
+  showNotice(diff===0?'Conciliación guardada sin diferencias.':'Diferencia de '+money(diff)+' registrada para revisión.');
+  toggleForm('reconciliationForm',false);event.target.reset();$('reconciliationDate').value=today();await loadAll();
  }catch(error){showNotice('No se pudo guardar la conciliación: '+error.message,'error');}
  finally{setStatusButton('reconciliationSaveBtn',false);}
 });
