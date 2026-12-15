@@ -566,7 +566,8 @@ const state={accounts:[],categories:[],parties:[],transactions:[],monthlyExpense
 const OPERATING_ACCOUNT_IDS=new Set(['97c3a8a3-b314-4c34-9261-6bd6d7e6c014','484e4780-83e7-4974-aee3-c7ed47ea9878','4faa8faa-58a3-4548-b023-1975a6056aaa']);
 const LOAN_POCKET_ID='d230bc49-4dc0-499c-87b5-f6acafaed120';
 const LOAN_DEBT_ID='0a7108e4-5017-4d8d-a87a-8aa78dc039e8';
-const EXPENSE_DESTINATIONS=['AvoHouse','Personal','Vehículos','Emilie'];
+const EXPENSE_DESTINATIONS=['AvoHouse','Personal','Vehículos','Hijas'];
+const DAUGHTER_DESTINATIONS=['Emilie','Sharon'];
 const EXPENSE_TYPES=['expense','adjustment_expense'];
 const TRANSACTION_SELECT='*,finance_transaction_tags(finance_tags(name))';
 let entering=false,noticeTimer=null;
@@ -637,11 +638,29 @@ function recoverySummary(accounts){
  const balance=Number(pocket.current_balance||0),owed=Math.max(0,Number(debt.current_balance||0));
  return {balance,owed,gap:Math.max(0,Math.round((owed-balance)*100)/100),combined:Math.round((operatingLiquidity(accounts)+balance)*100)/100,pct:owed>0?Math.max(0,Math.min(100,balance/owed*100)):100};
 }
-function expenseDestination(t){
- if(!EXPENSE_TYPES.includes(t.transaction_type))return '—';
+function expenseClassification(t){
+ if(!EXPENSE_TYPES.includes(t.transaction_type))return {destination:'—',daughter:null};
  const names=[...new Set((t.finance_transaction_tags||[]).map(x=>x.finance_tags?.name).filter(Boolean))];
- const known=names.filter(name=>EXPENSE_DESTINATIONS.includes(name));
- return known.length===1?known[0]:known.length>1?'Por revisar':'Sin clasificar';
+ const daughters=names.filter(name=>DAUGHTER_DESTINATIONS.includes(name));
+ const known=[...new Set(names.map(name=>DAUGHTER_DESTINATIONS.includes(name)?'Hijas':name).filter(name=>EXPENSE_DESTINATIONS.includes(name)))];
+ if(known.length>1||daughters.length>1)return {destination:'Por revisar',daughter:null};
+ return {destination:known[0]||'Sin clasificar',daughter:daughters[0]||null};
+}
+function expenseDestination(t){
+ return expenseClassification(t).destination;
+}
+function expenseDestinationLabel(t){
+ const info=expenseClassification(t);
+ return info.daughter&&info.destination==='Hijas'?'Hijas · '+info.daughter:info.destination;
+}
+function daughterExpenseTotals(rows){
+ const totals={Emilie:0,Sharon:0,'Sin identificar':0};
+ for(const t of rows){
+  if(t.status!=='confirmed'||!EXPENSE_TYPES.includes(t.transaction_type))continue;
+  const info=expenseClassification(t);
+  if(info.destination==='Hijas')totals[info.daughter||'Sin identificar']+=Math.round(Number(t.amount||0)*100);
+ }
+ return Object.fromEntries(Object.entries(totals).map(([name,cents])=>[name,cents/100]));
 }
 function expenseDestinationTotals(rows){
  const totals=Object.fromEntries([...EXPENSE_DESTINATIONS,'Sin clasificar','Por revisar'].map(name=>[name,0]));
@@ -662,7 +681,8 @@ function renderRecovery(){
 function renderExpenseDestinations(){
  const totals=expenseDestinationTotals(state.monthlyExpenses);
  $('expenseDestinationPeriod').textContent='Mes actual ('+today().slice(0,7)+') · movimientos confirmados; no incluye transferencias ni obligaciones pendientes.';
- $('expenseDestinationGrid').innerHTML=EXPENSE_DESTINATIONS.map(name=>'<div class="metric"><div class="metric-label">'+escapeHtml(name)+'</div><div class="metric-value">'+exactMoney(totals[name])+'</div></div>').join('');
+ const daughters=daughterExpenseTotals(state.monthlyExpenses);
+ $('expenseDestinationGrid').innerHTML=EXPENSE_DESTINATIONS.map(name=>'<div class="metric"><div class="metric-label">'+escapeHtml(name)+'</div><div class="metric-value">'+exactMoney(totals[name])+'</div>'+(name==='Hijas'?DAUGHTER_DESTINATIONS.map(d=>'<div class="metric-sub">'+escapeHtml(d)+': '+exactMoney(daughters[d])+'</div>').join('')+(daughters['Sin identificar']?'<div class="metric-sub">Sin identificar: '+exactMoney(daughters['Sin identificar'])+'</div>':''):'')+'</div>').join('');
  $('expenseDestinationReview').textContent='Total gastos directos: '+exactMoney(Object.values(totals).reduce((a,b)=>a+b,0))+' · Sin clasificar: '+exactMoney(totals['Sin clasificar'])+' · Etiquetas en conflicto: '+exactMoney(totals['Por revisar'])+'.';
 }
 function renderDashboard(){
@@ -688,7 +708,7 @@ function renderDashboard(){
  const active=state.accounts.filter(a=>a.is_active);
  $('dashboardAccounts').innerHTML=active.length?'<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="numeric">Saldo actual</th></tr></thead><tbody>'+active.map(a=>'<tr><td><div class="row-main">'+escapeHtml(a.name)+'</div><div class="row-sub">'+escapeHtml(a.institution||'')+'</div></td><td>'+escapeHtml(accountTypes[a.account_type])+'</td><td class="numeric amount-cell">'+exactMoney(a.current_balance)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>No hay cuentas financieras registradas</strong>Cuando definamos las cuentas reales, aparecerán aquí con su saldo calculado.</div>';
  const recent=state.transactions.filter(t=>t.status==='confirmed').slice(0,6);
- $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">'+escapeHtml(expenseDestination(t))+'</div>':'')+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
+ $('dashboardRecent').innerHTML=recent.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th class="numeric">Valor</th></tr></thead><tbody>'+recent.map(t=>'<tr><td>'+dateText(t.transaction_date)+'</td><td>'+escapeHtml(t.description)+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">'+escapeHtml(expenseDestinationLabel(t))+'</div>':'')+'</td><td>'+escapeHtml(movementLabels[t.transaction_type])+'</td><td class="numeric amount-cell">'+money(t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state"><strong>Aún no hay movimientos</strong>El punto de partida del control está en cero.</div>';
  const recurringDue=state.recurring.filter(isActiveRecurringExpense).map(x=>({...x,due_date:x.next_date,outstanding_amount:x.amount,_kind:'Programado',_name:x.title,_recurring:true}));
  const due=[...state.payables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por pagar',_name:x.party_name})),...state.receivables.filter(x=>x.status!=='cancelled'&&Number(x.outstanding_amount)>0).map(x=>({...x,_kind:'Por cobrar',_name:x.party_name})),...recurringDue].sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999')));
  const dueShown=due.slice(0,5);
@@ -713,7 +733,7 @@ function renderTransactions(){
  const rows=state.transactions;
  $('transactionsTable').innerHTML=rows.map(t=>{
   const neg=['expense','payable_payment','adjustment_expense'].includes(t.transaction_type);
-  return '<tr><td>'+dateText(t.transaction_date)+'</td><td><div class="row-main">'+escapeHtml(t.description)+'</div><div class="row-sub">'+escapeHtml(t.reference_number||'')+'</div></td><td>'+escapeHtml(movementLabels[t.transaction_type]||t.transaction_type)+'<div class="row-sub">'+escapeHtml(sourceLabels[t.source]||t.source)+'</div></td><td>'+escapeHtml(accountName(t.account_id))+'</td><td>'+escapeHtml(categoryName(t.category_id))+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">Destino: '+escapeHtml(expenseDestination(t))+'</div>':'')+'</td><td class="numeric amount-cell '+(neg?'negative':'positive')+'">'+(neg?'−':'+')+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmado':'Anulado',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transaction" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>';
+  return '<tr><td>'+dateText(t.transaction_date)+'</td><td><div class="row-main">'+escapeHtml(t.description)+'</div><div class="row-sub">'+escapeHtml(t.reference_number||'')+'</div></td><td>'+escapeHtml(movementLabels[t.transaction_type]||t.transaction_type)+'<div class="row-sub">'+escapeHtml(sourceLabels[t.source]||t.source)+'</div></td><td>'+escapeHtml(accountName(t.account_id))+'</td><td>'+escapeHtml(categoryName(t.category_id))+(EXPENSE_TYPES.includes(t.transaction_type)?'<div class="row-sub">Destino: '+escapeHtml(expenseDestinationLabel(t))+'</div>':'')+'</td><td class="numeric amount-cell '+(neg?'negative':'positive')+'">'+(neg?'−':'+')+money(t.amount)+'</td><td>'+statusPill(t.status==='confirmed'?'Confirmado':'Anulado',t.status==='confirmed'?'good':'bad')+'</td><td>'+(t.status==='confirmed'?'<button class="table-action" data-action="void-transaction" data-id="'+t.id+'">Anular</button>':'—')+'</td></tr>';
  }).join('')||emptyRow(8,'No hay movimientos registrados.');
  $('transactionsEmpty').classList.toggle('hidden',rows.length>0);
 }
