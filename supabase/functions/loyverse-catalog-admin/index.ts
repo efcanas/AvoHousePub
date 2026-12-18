@@ -1119,6 +1119,10 @@ async function setCurrentPurchaseCost(token: string, variantId: string) {
         purchase_cost: verified.purchase_cost ?? null,
         purchase_pack_size: packSize,
         purchase_presentation_cost: presentationCost,
+        ...(String(latest.purchase_unit || "").toUpperCase() === "PRESENTACIÓN" &&
+          Number.isFinite(Number(latest.presentation_content_ml)) && Number(latest.presentation_content_ml) > 0
+          ? { purchase_presentation_content_ml: Number(latest.presentation_content_ml) }
+          : {}),
         synced_at: new Date().toISOString(),
       }),
     },
@@ -1953,21 +1957,21 @@ async function registerInsumoPurchase(token: string, userId: string, payload: an
     const quantity=Number(line?.quantity), purchaseTotalValue=Number(line?.purchase_total_value), presentationContentMl=Number(line?.presentation_content_ml);
     if(!Number.isInteger(quantity)||quantity<=0||quantity>100000) throw new Error("La cantidad de la línea "+(index+1)+" debe ser un entero mayor que 0.");
     if(!Number.isFinite(purchaseTotalValue)||purchaseTotalValue<=0||purchaseTotalValue>1000000000) throw new Error("El Valor total de la línea "+(index+1)+" debe ser mayor que 0.");
-    if(!Number.isFinite(presentationContentMl)||presentationContentMl<=0) throw new Error("El contenido de la presentación de la línea "+(index+1)+" debe ser mayor que 0 ml.");
+    if(!Number.isFinite(presentationContentMl)||presentationContentMl<=0||presentationContentMl>100000000) throw new Error("El contenido de la presentación de la línea "+(index+1)+" debe ser mayor que 0 ml.");
     return {variant_id:variantId,quantity,purchase_total_value:purchaseTotalValue,presentation_content_ml:presentationContentMl};
   });
   const seen=new Set<string>(); for(const line of normalized){if(seen.has(line.variant_id))throw new Error("No repitas un mismo insumo dentro de la compra.");seen.add(line.variant_id);}
   const prepared:any[]=[];
   for(const line of normalized){
     const info=await getInsumoProduct(token,line.variant_id);
-    const configuredContent=Number(info.variant?.purchase_presentation_content_ml);
-    if(!Number.isFinite(configuredContent)||configuredContent<=0) throw new Error("El insumo "+String(info.item.item_name||"seleccionado")+" no tiene configurado el contenido de su presentación.");
-    if(Math.abs(configuredContent-line.presentation_content_ml)>0.000001) throw new Error("El contenido de la presentación no coincide con el configurado para "+String(info.item.item_name||"el insumo")+".");
+    // El contenido de la presentación de esta compra es el dato confirmado.
+    // Una nueva presentación no cambia el historial ni la unidad de costo (ml).
+    const presentationContent=line.presentation_content_ml;
     const live=await loyverseGet(token,"/variants/"+encodeURIComponent(line.variant_id));
-    const currentCost=Number(live?.purchase_cost??0);
+    const currentCost=Number(live?.cost??live?.purchase_cost??0);
     const presentationCost=line.purchase_total_value/line.quantity;
-    const costPerMl=presentationCost/configuredContent;
-    prepared.push({variant_id:line.variant_id,item_id:String(info.variant.item_id),product_name:String(info.item.item_name||"Sin nombre"),sku:info.variant.sku??null,pack_size:1,presentation_quantity:line.quantity,presentation_content_ml:configuredContent,purchase_unit:"PRESENTACIÓN",purchase_total_value:line.purchase_total_value,unit_cost:costPerMl,line_total:line.purchase_total_value,units_received:line.quantity,stock_before:null,stock_after:null,previous_purchase_cost:currentCost,purchase_cost_after:costPerMl});
+    const costPerMl=presentationCost/presentationContent;
+    prepared.push({variant_id:line.variant_id,item_id:String(info.variant.item_id),product_name:String(info.item.item_name||"Sin nombre"),sku:info.variant.sku??null,pack_size:1,presentation_quantity:line.quantity,presentation_content_ml:presentationContent,purchase_unit:"PRESENTACIÓN",purchase_total_value:line.purchase_total_value,unit_cost:costPerMl,line_total:line.purchase_total_value,units_received:line.quantity,stock_before:null,stock_after:null,previous_purchase_cost:currentCost,purchase_cost_after:costPerMl});
   }
   const totalUnits=prepared.reduce((sum,line)=>sum+Number(line.units_received),0);
   const totalValue=prepared.reduce((sum,line)=>sum+Number(line.line_total),0);
@@ -1976,8 +1980,24 @@ async function registerInsumoPurchase(token: string, userId: string, payload: an
     const lineRows=prepared.map((line,index)=>({purchase_id:purchase.id,line_number:index+1,variant_id:line.variant_id,item_id:line.item_id,product_name:line.product_name,sku:line.sku,pack_size:line.pack_size,presentation_quantity:line.presentation_quantity,presentation_content_ml:line.presentation_content_ml,purchase_unit:line.purchase_unit,purchase_total_value:line.purchase_total_value,unit_cost:line.unit_cost,line_total:line.line_total,units_received:line.units_received,previous_purchase_cost:line.previous_purchase_cost,stock_before:null,stock_after:null}));
     await supabaseRequest("/rest/v1/avohouse_inventory_purchase_lines",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(lineRows)});
     await patchPurchase(purchase.id,{status:"completed",completed_at:new Date().toISOString(),error_message:null});
-    return {ok:true,purchase_id:purchase.id,purchase_number:purchase.purchase_number,purchase_date:purchaseDate,purchase_type:"insumo",line_count:prepared.length,total_units:totalUnits,total_value:totalValue,lines:prepared.map(line=>({product_name:line.product_name,presentation_quantity:line.presentation_quantity,presentation_content_ml:line.presentation_content_ml,purchase_total_value:line.purchase_total_value,unit_cost:line.unit_cost})),completed_at:new Date().toISOString()};
   }catch(error){try{await patchPurchase(purchase.id,{status:"failed",error_message:cleanError(error)});}catch{}throw error;}
+  // La compra ya está guardada: un fallo de LV no debe anularla ni inducir
+  // un segundo registro del mismo gasto. Intentar todas las líneas.
+  const warnings: string[] = [];
+  const purchaseCostUpdates: any[] = [];
+  for (const line of prepared) {
+    try {
+      const updated = await setCurrentPurchaseCost(token, String(line.variant_id));
+      if (!updated) throw new Error("No se encontró el costo vigente en el historial.");
+      purchaseCostUpdates.push(updated);
+    } catch (error) {
+      warnings.push("La compra quedó guardada, pero no se pudo sincronizar el costo vigente de " + line.product_name + " en Loyverse: " + cleanError(error));
+    }
+  }
+  if (warnings.length) {
+    try { await patchPurchase(purchase.id, { error_message: warnings.join(" ").slice(0, 1500) }); } catch {}
+  }
+  return {ok:true,purchase_id:purchase.id,purchase_number:purchase.purchase_number,purchase_date:purchaseDate,purchase_type:"insumo",line_count:prepared.length,total_units:totalUnits,total_value:totalValue,purchase_costs_updated:purchaseCostUpdates.length,warnings,lines:prepared.map(line=>({product_name:line.product_name,presentation_quantity:line.presentation_quantity,presentation_content_ml:line.presentation_content_ml,purchase_total_value:line.purchase_total_value,unit_cost:line.unit_cost})),completed_at:new Date().toISOString()};
 }
 
 
