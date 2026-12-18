@@ -152,26 +152,134 @@ async function loyversePost(token: string, path: string, payload: unknown) {
   return body;
 }
 
+// Loyverse puede devolver costos con precisión de centavos, aunque el costo
+// histórico/FIFO en AvoHouse conserve más decimales. No redondear ese historial.
+function loyverseCostMatches(value: unknown, expected: number): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  const actual = Number(value);
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
+  const equal = (n: number) => Math.abs(actual - n) < 0.000001;
+  return equal(expected) ||
+    equal(Math.round((expected + Number.EPSILON) * 100) / 100) ||
+    equal(Math.trunc(expected * 100 + 0.0000001) / 100);
+}
+
+function costSyncCanonical(value: any): string {
+  const normalize = (v: any): any => {
+    if (Array.isArray(v)) return v.map(normalize);
+    if (v && typeof v === "object") return Object.fromEntries(
+      Object.keys(v).sort().map((key) => [key, normalize(v[key])]),
+    );
+    return v;
+  };
+  return JSON.stringify(normalize(value));
+}
+
+function costSyncItemFields(item: any): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const keys = ["id","item_name","description","reference_id","category_id","track_stock",
+    "sold_by_weight","is_composite","use_production","components","primary_supplier_id",
+    "tax_ids","form","color","image_url","option1_name","option2_name","option3_name"];
+  for (const key of keys) if (item[key] !== undefined) out[key] = item[key];
+  // GET usa modifier_ids en algunas cuentas; POST espera modifiers_ids.
+  const modifiers = item.modifiers_ids ?? item.modifier_ids;
+  if (!Array.isArray(modifiers)) throw new Error("No fue posible preservar los modificadores del artículo.");
+  out.modifiers_ids = modifiers;
+  return out;
+}
+
+function costSyncVariantFields(variant: any): Record<string, unknown> {
+  if (!variant?.variant_id || !variant?.item_id || !Array.isArray(variant.stores)) {
+    throw new Error("No se pudo recuperar la configuración completa de la variante de Loyverse.");
+  }
+  const out: Record<string, unknown> = {
+    variant_id: String(variant.variant_id),
+    item_id: String(variant.item_id),
+    default_pricing_type: variant.default_pricing_type,
+    stores: variant.stores.map((store: any) => {
+      if (!store?.store_id) throw new Error("No se pudo preservar una tienda de la variante.");
+      const result: Record<string, unknown> = {};
+      for (const key of ["store_id","pricing_type","price","available_for_sale","optimal_stock","low_stock"]) {
+        if (store[key] !== undefined) result[key] = store[key];
+      }
+      return result;
+    }),
+  };
+  for (const key of ["sku","reference_variant_id","option1_value","option2_value","option3_value","barcode","default_price"]) {
+    if (variant[key] !== null && variant[key] !== undefined) out[key] = variant[key];
+  }
+  return out;
+}
+
 async function updateLoyverseVariantCosts(token: string, variantId: string, cost: number, purchaseCost: number) {
-  const current = await loyverseGet(token, "/variants/" + encodeURIComponent(variantId));
-  const currentVariantId = String(current?.variant_id || "").trim();
-  if (!currentVariantId) throw new Error("Loyverse no devolvió la variante " + variantId + ".");
+  if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(purchaseCost) || purchaseCost < 0) {
+    throw new Error("El costo de compra no es válido.");
+  }
+  const liveVariant = await loyverseGet(token, "/variants/" + encodeURIComponent(variantId));
+  const itemId = String(liveVariant?.item_id || "");
+  if (String(liveVariant?.variant_id || "") !== variantId || !itemId || liveVariant?.deleted_at) {
+    throw new Error("No se pudo verificar la variante existente de Loyverse.");
+  }
+  const item = await loyverseGet(token, "/items/" + encodeURIComponent(itemId));
+  if (String(item?.id || "") !== itemId || item.deleted_at || typeof item.track_stock !== "boolean" ||
+      !item.item_name || !Array.isArray(item.variants) || !Array.isArray(item.components) ||
+      !Array.isArray(item.tax_ids)) {
+    throw new Error("No se pudo recuperar la configuración completa del artículo; no se modificó.");
+  }
+  const variants = item.variants as any[];
+  const matches = variants.filter((v: any) => String(v?.variant_id || "") === variantId);
+  if (matches.length !== 1 || String(matches[0].item_id || "") !== itemId || matches[0].deleted_at) {
+    throw new Error("No se pudo identificar de manera inequívoca la variante del artículo.");
+  }
+  const current = matches[0];
+  const tracked = item.track_stock === true;
+  const unchanged = loyverseCostMatches(current.cost, cost) &&
+    (!tracked || loyverseCostMatches(current.purchase_cost, purchaseCost));
+  if (unchanged) return current;
 
-  // Only send the fields being changed. Sending item_id and store/option fields
-  // made Loyverse treat the call as adding a variant, which fails for items
-  // without option definitions (the usual one-variant products in AvoHouse).
-  await loyversePost(token, "/variants", {
-    variant_id: currentVariantId,
+  const itemFields = costSyncItemFields(item);
+  const variantFields = costSyncVariantFields(current);
+  const payload: Record<string, unknown> = {
+    ...variantFields,
     cost,
-    purchase_cost: purchaseCost,
-  });
+  };
+  // Los insumos sin control de stock solo admiten el costo de referencia.
+  // No enviar purchase_cost en ese caso ni inventar su valor en la copia local.
+  if (tracked) payload.purchase_cost = purchaseCost;
 
-  const verified = await loyverseGet(token, "/variants/" + encodeURIComponent(currentVariantId));
-  const verifiedCost = Number(verified?.cost);
-  const verifiedPurchaseCost = Number(verified?.purchase_cost);
-  if (!Number.isFinite(verifiedCost) || Math.abs(verifiedCost - cost) > 0.000001 ||
-      !Number.isFinite(verifiedPurchaseCost) || Math.abs(verifiedPurchaseCost - purchaseCost) > 0.000001) {
-    throw new Error("Loyverse no confirmó la actualización del costo de la variante " + currentVariantId + ".");
+  const hasOptions = [item.option1_name, item.option2_name, item.option3_name]
+    .some((name) => typeof name === "string" && name.trim() !== "");
+  if (!hasOptions) {
+    if (variants.length !== 1) throw new Error("El artículo sin opciones no tiene una única variante; no se modificó.");
+    // En artículos sin opciones, /variants interpreta incluso una variante
+    // existente como una nueva. /items permite actualizarla con sus IDs y
+    // preservando toda la configuración actual (probado con ambas botellas).
+    await loyversePost(token, "/items", { ...itemFields, variants: [payload] });
+  } else {
+    // Una variante con opciones se actualiza individualmente; no tocar sus
+    // variantes hermanas, ni enviar movimientos de existencias.
+    await loyversePost(token, "/variants", payload);
+  }
+
+  const verifiedItem = await loyverseGet(token, "/items/" + encodeURIComponent(itemId));
+  const verifiedVariants = Array.isArray(verifiedItem?.variants) ? verifiedItem.variants : [];
+  const verified = verifiedVariants.find((v: any) => String(v?.variant_id || "") === variantId);
+  if (!verified || !loyverseCostMatches(verified.cost, cost) ||
+      (tracked && !loyverseCostMatches(verified.purchase_cost, purchaseCost))) {
+    throw new Error("Loyverse no confirmó la actualización del costo de la variante " + variantId + ".");
+  }
+  if (costSyncCanonical(costSyncItemFields(verifiedItem)) !== costSyncCanonical(itemFields) ||
+      verifiedVariants.length !== variants.length ||
+      costSyncCanonical(costSyncVariantFields(verified)) !== costSyncCanonical(variantFields)) {
+    throw new Error("Loyverse modificó datos del artículo distintos de los costos; requiere revisión.");
+  }
+  for (const previous of variants) {
+    if (String(previous.variant_id) === variantId) continue;
+    const sibling = verifiedVariants.find((v: any) => String(v?.variant_id || "") === String(previous.variant_id));
+    if (!sibling || costSyncCanonical(costSyncVariantFields(sibling)) !== costSyncCanonical(costSyncVariantFields(previous)) ||
+        sibling.cost !== previous.cost || sibling.purchase_cost !== previous.purchase_cost) {
+      throw new Error("Loyverse devolvió cambios inesperados en otra variante; requiere revisión.");
+    }
   }
   return verified;
 }
@@ -999,15 +1107,7 @@ async function setCurrentPurchaseCost(token: string, variantId: string) {
     throw new Error("La presentación de compra de " + variantId + " no es válida.");
   }
 
-  await updateLoyverseVariantCosts(token, variantId, unitCost, unitCost);
-
-  const verified = await loyverseGet(token, "/variants/" + encodeURIComponent(variantId));
-  const verifiedCost = Number(verified?.cost);
-  const verifiedPurchaseCost = Number(verified?.purchase_cost);
-  if (!Number.isFinite(verifiedCost) || Math.abs(verifiedCost - unitCost) > 0.000001 ||
-      !Number.isFinite(verifiedPurchaseCost) || Math.abs(verifiedPurchaseCost - unitCost) > 0.000001) {
-    throw new Error("Loyverse no confirmó el costo de compra vigente de " + variantId + ".");
-  }
+  const verified = await updateLoyverseVariantCosts(token, variantId, unitCost, unitCost);
 
   await supabaseRequest(
     "/rest/v1/loyverse_item_variants?variant_id=eq." + encodeURIComponent(variantId),
@@ -1015,8 +1115,8 @@ async function setCurrentPurchaseCost(token: string, variantId: string) {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({
-        cost: unitCost,
-        purchase_cost: unitCost,
+        cost: Number(verified.cost),
+        purchase_cost: verified.purchase_cost ?? null,
         purchase_pack_size: packSize,
         purchase_presentation_cost: presentationCost,
         synced_at: new Date().toISOString(),
@@ -1046,20 +1146,14 @@ async function refreshCurrentPurchaseCosts(token: string, variantIds: string[]) 
 
 async function setDerivedInsumoCost(token: string, targetVariantId: string, unitCost: number) {
   if (!Number.isFinite(unitCost) || unitCost < 0) throw new Error("El costo derivado calculado no es válido.");
-  await updateLoyverseVariantCosts(token, targetVariantId, unitCost, unitCost);
-  const verified = await loyverseGet(token, "/variants/" + encodeURIComponent(targetVariantId));
-  const verifiedCost = Number(verified?.cost);
-  const verifiedPurchaseCost = Number(verified?.purchase_cost);
-  if (!Number.isFinite(verifiedCost) || Math.abs(verifiedCost - unitCost) > 0.000001 ||
-      !Number.isFinite(verifiedPurchaseCost) || Math.abs(verifiedPurchaseCost - unitCost) > 0.000001) {
-    throw new Error("Loyverse no confirmó el costo derivado del insumo.");
-  }
+  const verified = await updateLoyverseVariantCosts(token, targetVariantId, unitCost, unitCost);
+  const verifiedCost = Number(verified.cost);
   await supabaseRequest(
     "/rest/v1/loyverse_item_variants?variant_id=eq." + encodeURIComponent(targetVariantId),
     {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ cost: unitCost, purchase_cost: unitCost, synced_at: new Date().toISOString() }),
+      body: JSON.stringify({ cost: verifiedCost, purchase_cost: verified.purchase_cost ?? null, synced_at: new Date().toISOString() }),
     },
   );
   return verifiedCost;
@@ -1830,27 +1924,20 @@ async function getInsumoProduct(token: string, variantId: string) {
 
 async function setInsumoPurchaseCost(token: string, variantId: string, purchaseCost: number) {
   const live = await loyverseGet(token, "/variants/" + encodeURIComponent(variantId));
-  const current = Number(live?.purchase_cost ?? 0);
+  const current = Number(live?.cost ?? live?.purchase_cost ?? 0);
   if (!Number.isFinite(purchaseCost) || purchaseCost < 0) throw new Error("El costo de compra no puede ser negativo.");
 
-  await updateLoyverseVariantCosts(token, variantId, purchaseCost, purchaseCost);
-
-  const verified = await loyverseGet(token, "/variants/" + encodeURIComponent(variantId));
-  const verifiedCost = Number(verified?.cost);
-  const verifiedPurchaseCost = Number(verified?.purchase_cost);
-  if (!Number.isFinite(verifiedCost) || Math.abs(verifiedCost - purchaseCost) > 0.000001 ||
-      !Number.isFinite(verifiedPurchaseCost) || Math.abs(verifiedPurchaseCost - purchaseCost) > 0.000001) {
-    throw new Error("Loyverse no confirmó el nuevo costo del insumo.");
-  }
+  const verified = await updateLoyverseVariantCosts(token, variantId, purchaseCost, purchaseCost);
+  const verifiedCost = Number(verified.cost);
   await supabaseRequest(
     "/rest/v1/loyverse_item_variants?variant_id=eq." + encodeURIComponent(variantId),
     {
       method:"PATCH",
       headers:{Prefer:"return=minimal"},
-      body:JSON.stringify({cost:purchaseCost,purchase_cost:purchaseCost,synced_at:new Date().toISOString()}),
+      body:JSON.stringify({cost:verifiedCost,purchase_cost:verified.purchase_cost??null,synced_at:new Date().toISOString()}),
     },
   );
-  return { previous: current, current: verifiedPurchaseCost };
+  return { previous: current, current: verifiedCost };
 }
 
 async function registerInsumoPurchase(token: string, userId: string, payload: any) {
