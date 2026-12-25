@@ -241,6 +241,13 @@ body.achievement-modal-open{overflow:hidden}
   }
 }
 
+.pos-qr{margin:12px auto 0;width:min(100%,290px)}
+.pos-qr[hidden]{display:none}
+.pos-qr summary{cursor:pointer;border:1px solid #6fc991;color:#98e9b5;border-radius:10px;font:inherit;font-size:14px;font-weight:700;line-height:35px;list-style:none}
+.pos-qr summary::-webkit-details-marker{display:none}
+.pos-qr[open] summary{margin-bottom:10px}
+.pos-qr[open] .qr-show,.pos-qr:not([open]) .qr-hide{display:none}
+.pos-qr canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
 </style>
 </head>
 <body>
@@ -289,6 +296,10 @@ body.achievement-modal-open{overflow:hidden}
   <div class="points-kicker">AvoPuntos</div>
   <div id="pointsValue" class="points-value">— AP</div>
   <div class="points-caption">Saldo disponible</div>
+  <details id="posQr" class="pos-qr" hidden>
+    <summary><span class="qr-show">Mostrar mi QR</span><span class="qr-hide">Ocultar mi QR</span></summary>
+    <canvas width="580" height="580" role="img" aria-label="Código QR para identificarme en caja"></canvas>
+  </details>
   <div id="pointsReturnInfo" class="points-return-info" hidden aria-live="polite">
     <div class="points-return-label">Retorno actual</div>
     <div id="pointsReturnValue" class="points-return-value">—%</div>
@@ -1309,6 +1320,28 @@ function formatLocalizedNumber(value,maxFractionDigits=2){
 async function refreshCurrentReturnInfo(){
   await loadCurrentReturnInfo();
 }
+async function loadPosQr(token){
+  const panel=$('posQr');
+  panel.hidden=true;
+  panel.open=false;
+  try{
+    const rows=await restRpc('avopuntos_get_my_pos_qr',{},token);
+    if(session?.access_token!==token||!Array.isArray(rows)||!rows.length||
+       !rows.every(row=>typeof row==='string'&&row.length===rows.length&&/^[01]+$/.test(row)))return;
+    const canvas=panel.querySelector('canvas');
+    // Cuatro módulos blancos alrededor del QR para facilitar la lectura.
+    canvas.width=canvas.height=(rows.length+8)*20;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#000';
+    rows.forEach((row,y)=>[...row].forEach((bit,x)=>{
+      if(bit==='1')ctx.fillRect((x+4)*20,(y+4)*20,20,20);
+    }));
+    panel.hidden=false;
+  }catch(_){panel.hidden=true;}
+}
+
 async function loadAccount(){
   hideNotice();
   setStatus('Cargando información…');
@@ -1334,6 +1367,7 @@ async function loadAccount(){
       return;
     }
 
+    void loadPosQr(session.access_token);
     setText('infoUsername',p.username);
     setText('infoFullName',p.full_name);
     setText('infoEmail',p.email);
