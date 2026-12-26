@@ -595,18 +595,22 @@
       border-top: 1px solid #292d35;
     }
 
-    #history .song-title {
-      margin-top: 2px;
+    #history .history-meta {
+      display: grid;
+      justify-items: end;
+      align-self: center;
+      gap: 3px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
 
-    #history .badge {
-      margin-top: 4px;
-      padding: 3px 7px;
+    #history .badge-rejected {
+      margin: 0;
+      padding: 2px 6px;
+      font-size: 10px;
     }
 
     .history-row:first-child { border-top: 0; }
-
-    .history-main { min-width: 0; }
 
     .history-time {
       white-space: nowrap;
@@ -783,8 +787,7 @@
     }
 
     #requests .request-user,
-    #queue .request-user,
-    #history .request-user {
+    #queue .request-user {
       color: var(--accent);
     }
 
@@ -800,15 +803,15 @@
     #queue .q-row:first-child { margin-top:8px; }
     #queue .q-row:last-child { padding-bottom:0; }
     #queue .q-pos { text-align:center; font-size:14px; color:#abb2bd; font-variant-numeric:tabular-nums; }
-    #queue .q-info { min-width:0; overflow-wrap:anywhere; line-height:1.25; }
-    #queue .q-title { color:var(--text); font-size:16px; font-weight:750; }
-    #queue .q-client .q-title { color:var(--accent); }
-    #queue .q-admin .q-title { color:#a1d7ff; }
-    #queue .q-karaoke .q-title { color:#d09b73; }
-    #queue .q-user { font-weight:500; font-size:14px; }
+    :is(#queue,#history) .q-info { min-width:0; overflow-wrap:anywhere; line-height:1.25; }
+    :is(#queue,#history) .q-title { color:var(--text); font-size:16px; font-weight:750; }
+    :is(#queue,#history) .q-client .q-title { color:var(--accent); }
+    :is(#queue,#history) .q-admin .q-title { color:#a1d7ff; }
+    :is(#queue,#history) .q-karaoke .q-title { color:#d09b73; }
+    :is(#queue,#history) .q-user { font-weight:500; font-size:14px; }
     #queueNowUser { color:var(--accent); font-weight:700; }
     #queueNowUser:not(:empty) { margin-top:6px; font-size:14px; }
-    #queue .q-artist { font-size:13px; color:#b4bac5; margin-top:2px; }
+    :is(#queue,#history) .q-artist { font-size:13px; color:#b4bac5; margin-top:2px; }
     #queue .queue-actions { margin:0; gap:5px; }
     #queue .queue-actions button,#queueMore { margin:0; width:auto; min-width:37px; min-height:37px; padding:0 11px; font-size:12px; border-radius:10px; }
     #queue .q-omit,#queueMore { background:#24272e; color:#f5f5f5; border:1px solid #444954; }
@@ -2122,7 +2125,9 @@
 
     const { data, count, error } = await db
       .from("playback_history")
-      .select("id,artist,title,source,played_at,outcome,username_snapshot", { count: "exact" })
+      .select("id,artist,title,source,played_at,outcome,username_snapshot,request_id,admin_request:requests!playback_history_request_id_fkey(id)", { count: "exact" })
+      // Filtrar solo la relación conserva las filas de PL y las solicitudes de clientes.
+      .like("admin_request.client_token", "admin:%")
       .gte("played_at", jornadaStart)
       .order("played_at", { ascending: false })
       .limit(1000);
@@ -2168,41 +2173,41 @@
 
     for (const item of data) {
       const row = document.createElement("div");
-      row.className = "history-row";
+      const name = String(item.username_snapshot || "").trim();
+      const admin = !!item.admin_request?.id || (!item.request_id && name === "Administrador");
+      const kind = item.source === "Karaoke" ? "karaoke" :
+        item.source === "Request" ? (admin ? "admin" : "client") : "pl";
+      row.className = "history-row q-" + kind;
 
       const main = document.createElement("div");
-      main.className = "history-main";
-
-      const artist = document.createElement("div");
-      artist.className = "song-artist";
-      artist.textContent = item.artist;
-
+      main.className = "q-info";
       const title = document.createElement("div");
-      title.className = "song-title";
-      title.textContent = item.title;
-
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      if (item.outcome === "rejected") {
-        badge.classList.add("badge-rejected");
-        badge.textContent = "REQUEST · RECHAZADA";
-      } else {
-        badge.textContent = item.source === "Karaoke" ? "KARAOKE" : item.source === "Request" ? "REQUEST" : "PLAYLIST";
+      title.className = "q-title";
+      title.textContent = item.title || "Canción desconocida";
+      if (name && (kind === "client" || kind === "karaoke")) {
+        const user = document.createElement("span");
+        user.className = "q-user";
+        user.textContent = " (" + name + ")";
+        title.appendChild(user);
       }
+      const artist = document.createElement("div");
+      artist.className = "q-artist";
+      artist.textContent = item.artist || "Artista desconocido";
+      main.append(title, artist);
 
-      if (item.username_snapshot) {
-        const user = document.createElement("div");
-        user.className = "request-user";
-        user.textContent = item.username_snapshot;
-        main.append(user);
-      }
-      main.append(artist, title, badge);
-
+      const meta = document.createElement("div");
+      meta.className = "history-meta";
       const time = document.createElement("div");
       time.className = "history-time";
       time.textContent = formatHistoryDate(item.played_at);
-
-      row.append(main, time);
+      meta.appendChild(time);
+      if (item.outcome === "rejected") {
+        const status = document.createElement("span");
+        status.className = "badge badge-rejected";
+        status.textContent = "RECHAZADA";
+        meta.appendChild(status);
+      }
+      row.append(main, meta);
       historyEl.appendChild(row);
     }
   }
