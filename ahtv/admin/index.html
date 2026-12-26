@@ -796,21 +796,19 @@
       box-decoration-break: clone;
       -webkit-box-decoration-break: clone;
     }
-    #queue .q-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:10px; padding:12px 0; border-top:1px solid var(--line); }
-    #queue .q-row:first-child { margin-top:10px; }
+    #queue .q-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+    #queue .q-row:first-child { margin-top:8px; }
     #queue .q-row:last-child { padding-bottom:0; }
     #queue .q-pos { text-align:center; font-size:14px; color:#abb2bd; font-variant-numeric:tabular-nums; }
-    #queue .q-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; }
-    #queue .q-info { overflow-wrap:anywhere; min-width:0; }
-    #queue .q-badge { font-size:10px; padding:3px 6px; border-radius:5px; text-transform:uppercase; font-weight:800; letter-spacing:.045em; color:#c1c6ce; background:#30343c; }
-    #queue .q-client .q-badge { background:var(--accent); color:#121909; }
-    #queue .q-admin .q-badge { background:#a1d7ff; color:#112133; }
-    #queue .q-karaoke .q-badge { background:#e3b6ff; color:#25162e; }
-    #queue .q-user, #queueNowUser { color:var(--accent); font-weight:700; }
+    #queue .q-info { min-width:0; overflow-wrap:anywhere; line-height:1.25; }
+    #queue .q-title { color:var(--text); font-size:16px; font-weight:750; }
+    #queue .q-client .q-title { color:var(--accent); }
+    #queue .q-admin .q-title { color:#a1d7ff; }
+    #queue .q-karaoke .q-title { color:#d09b73; }
+    #queue .q-user { font-weight:500; font-size:14px; }
+    #queueNowUser { color:var(--accent); font-weight:700; }
     #queueNowUser:not(:empty) { margin-top:6px; font-size:14px; }
-    #queue .q-title { font-size:16px; font-weight:750; margin:4px 0 2px; }
-    #queue .q-artist,#queue .q-time { font-size:13px; color:#b4bac5; }
-    #queue .q-time { font-size:11px; }
+    #queue .q-artist { font-size:13px; color:#b4bac5; margin-top:2px; }
     #queue .queue-actions { margin:0; gap:5px; }
     #queue .queue-actions button,#queueMore { margin:0; width:auto; min-width:37px; min-height:37px; padding:0 11px; font-size:12px; border-radius:10px; }
     #queue .q-omit,#queueMore { background:#24272e; color:#f5f5f5; border:1px solid #444954; }
@@ -820,9 +818,8 @@
     #queueNote:empty, #queueMore[hidden], #plOffline[hidden], #queuedRequestsCard[hidden] { display:none; }
     #queueNote:not(:empty),#plOffline { margin-top:10px; font-size:13px; color:#dedfdf; }
     @media (max-width:570px) {
-      #queue .q-row { gap:7px; grid-template-columns:18px minmax(0,1fr) auto; }
-      #queue .q-row:not(.q-pl) .q-info { grid-column:2/-1; }
-      #queue .q-row:not(.q-pl) .queue-actions { grid-column:2/-1; }
+      #queue .q-row { gap:6px 7px; grid-template-columns:18px minmax(0,1fr) auto; }
+      #queue :is(.q-client,.q-admin) :is(.q-info,.queue-actions) { grid-column:2/-1; }
       #queue .queue-actions button { padding:0 9px; }
     }
 </style>
@@ -2350,15 +2347,16 @@
         return item;
       }
       const info = el("div","q-info","");
-      const head = el("div","q-head","");
-      const badge = track ? "PL" : karaoke ? "Karaoke" : admin ? "Admin" : "Cliente";
-      head.append(el("span","q-badge",badge));
+      const title = el("div","q-title",song.title || "Canción desconocida");
+      const user = request && (karaoke || !admin) ? String(request.username_snapshot || "").trim() : "";
+      if (user) title.append(el("span","q-user"," ("+user+")"));
+      info.append(title,el("div","q-artist",song.artist || "Artista desconocido"));
+      const origin = {pl:"Playlist",client:"Cliente",admin:"Administrador",karaoke:"Karaoke"}[kind];
+      card.setAttribute("aria-label",karaoke && /[(]karaoke[)]/i.test(title.textContent) ? title.textContent : origin+" · "+title.textContent);
       if (request) {
-        if (!admin || karaoke) head.append(el("span","q-user",labelOf(request)));
         const approved = new Date(request.accepted_at || request.requested_at);
-        if (Number.isFinite(+approved)) head.append(el("span","q-time",approved.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false})));
+        if (Number.isFinite(+approved)) info.title = approved.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false});
       }
-      info.append(head,el("div","q-title",song.title || "Canción desconocida"),el("div","q-artist",song.artist || "Artista desconocido"));
       const actions = el("div","queue-actions","");
       function action(label,desc,fn,disabled,cls) {
         const btn = el("button",cls,label);
