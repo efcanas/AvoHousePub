@@ -796,6 +796,35 @@
       box-decoration-break: clone;
       -webkit-box-decoration-break: clone;
     }
+    #queue .q-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:10px; padding:12px 0; border-top:1px solid var(--line); }
+    #queue .q-row:first-child { margin-top:10px; }
+    #queue .q-row:last-child { padding-bottom:0; }
+    #queue .q-pos { text-align:center; font-size:14px; color:#abb2bd; font-variant-numeric:tabular-nums; }
+    #queue .q-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; }
+    #queue .q-info { overflow-wrap:anywhere; min-width:0; }
+    #queue .q-badge { font-size:10px; padding:3px 6px; border-radius:5px; text-transform:uppercase; font-weight:800; letter-spacing:.045em; color:#c1c6ce; background:#30343c; }
+    #queue .q-client .q-badge { background:var(--accent); color:#121909; }
+    #queue .q-admin .q-badge { background:#a1d7ff; color:#112133; }
+    #queue .q-karaoke .q-badge { background:#e3b6ff; color:#25162e; }
+    #queue .q-user, #queueNowUser { color:var(--accent); font-weight:700; }
+    #queueNowUser:not(:empty) { margin-top:6px; font-size:14px; }
+    #queue .q-title { font-size:16px; font-weight:750; margin:4px 0 2px; }
+    #queue .q-artist,#queue .q-time { font-size:13px; color:#b4bac5; }
+    #queue .q-time { font-size:11px; }
+    #queue .queue-actions { margin:0; gap:5px; }
+    #queue .queue-actions button,#queueMore { margin:0; width:auto; min-width:37px; min-height:37px; padding:0 11px; font-size:12px; border-radius:10px; }
+    #queue .q-omit,#queueMore { background:#24272e; color:#f5f5f5; border:1px solid #444954; }
+    #queue .q-omit:hover:not(:disabled),#queueMore:hover { border-color:var(--accent); }
+    #queue button:disabled { opacity:.5; }
+    #queueMore { margin-top:12px; }
+    #queueNote:empty, #queueMore[hidden], #plOffline[hidden], #queuedRequestsCard[hidden] { display:none; }
+    #queueNote:not(:empty),#plOffline { margin-top:10px; font-size:13px; color:#dedfdf; }
+    @media (max-width:570px) {
+      #queue .q-row { gap:7px; grid-template-columns:18px minmax(0,1fr) auto; }
+      #queue .q-row:not(.q-pl) .q-info { grid-column:2/-1; }
+      #queue .q-row:not(.q-pl) .queue-actions { grid-column:2/-1; }
+      #queue .queue-actions button { padding:0 9px; }
+    }
 </style>
   <link rel="stylesheet" href="../../cuenta/admin/header.css?v=20261019-2">
 </head>
@@ -913,6 +942,7 @@
       <div id="nowArtist" class="now-artist">Cargando…</div>
       <div id="nowTitle" class="now-title"></div>
       <div id="nowMeta" class="now-meta"></div>
+      <div id="queueNowUser"></div>
     </div>
 
     <div id="pendingRequestsCard" class="card" hidden>
@@ -929,6 +959,9 @@
         <span id="queueCount" class="muted"></span>
       </div>
       <div id="queue"></div>
+      <button type="button" id="queueMore" hidden></button>
+      <div id="plOffline" hidden>Playlist sin conexión al iMac.</div>
+      <div id="queueNote" role="status"></div>
     </div>
 
     <div class="card">
@@ -1098,10 +1131,12 @@
     hideSessionGate();
     loginCard.classList.add("hidden");
     adminArea.classList.remove("hidden");
+    startPlaylist();
     logoutBtn.classList.remove("hidden");
   }
 
   function showLogin() {
+    stopPlaylist();
     document.getElementById('sessionGate')?.classList.add('hidden');
     loginCard.classList.remove("hidden");
     adminArea.classList.add("hidden");
@@ -2048,7 +2083,7 @@
   async function loadNowPlaying() {
     const { data, error } = await db
       .from("ahtv_now_playing")
-      .select("artist,title,source,started_at,updated_at")
+      .select("artist,title,source,started_at,updated_at,song_id,request_id")
       .eq("id", 1)
       .maybeSingle();
 
@@ -2062,6 +2097,8 @@
     }
 
     nowMetaEl.className = "now-meta";
+    plCurrent = data;
+    renderQueueIfChanged();
 
     if (!data || data.source === "None") {
       nowArtistEl.textContent = "Sin reproducción registrada";
@@ -2173,9 +2210,187 @@
     }
   }
 
+  let queueRequests = [], queuePlaying = [], queueExpanded = false;
+  let plState = null, plWaiting = null, plPolling = 0, plRead = 0, plSession = 0;
+  let plCurrent = null, plSending = false;
+  const plNote = document.getElementById("queueNote");
+  const plMore = document.getElementById("queueMore");
+  const plNow = document.getElementById("queueNowUser");
+
+  function stopPlaylist() {
+    ++plSession;
+    ++plRead;
+    clearInterval(plPolling);
+    plPolling = 0;
+    plState = plWaiting = plCurrent = null;
+    queueRequests = [];
+    queuePlaying = [];
+    queueExpanded = plSending = false;
+    plNote.textContent = plNow.textContent = "";
+    queuedRequestsCardEl.hidden = true;
+  }
+
+  function startPlaylist() {
+    if (plPolling) return;
+    readPlaylist();
+    plPolling = setInterval(() => {
+      if (!document.hidden) readPlaylist();
+    }, 4500);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (plPolling && !document.hidden) readPlaylist();
+  });
+
+  async function readPlaylist() {
+    const seq = ++plRead;
+    let next = null;
+    try {
+      const {data,error} = await db.rpc("ahtv_pl_estado");
+      if (!error) next = data;
+    } catch (_) {}
+    if (seq !== plRead || adminArea.classList.contains("hidden")) return;
+    const changed = JSON.stringify(next) !== JSON.stringify(plState);
+    plState = next;
+    if (plWaiting && !plSending) {
+      const ack = next?.done === plWaiting.token;
+      const replaced = next?.live && next.revision !== plWaiting.revision;
+      if (ack || replaced || Date.now() - plWaiting.at > 15000) {
+        plNote.textContent = ack ? "Omitida en este ciclo." :
+          "No se confirmó la omisión. Revisa la cola actual.";
+        plWaiting = null;
+      } else {
+        setTimeout(() => { if (plPolling && plWaiting) readPlaylist(); }, 850);
+      }
+    } else if (!plWaiting && changed) {
+      plNote.textContent = "";
+    }
+    if (changed || !plWaiting) renderQueueIfChanged();
+  }
+
+  async function omitPL(row, revision) {
+    if (plWaiting || plSending || plState?.skip || plState?.revision !== revision) return;
+    const session = plSession;
+    plWaiting = {token: row.token, revision, at: Date.now()};
+    plSending = true;
+    plNote.textContent = "Esperando confirmación del iMac…";
+    renderQueue();
+    try {
+      const {data,error} = await db.rpc("ahtv_pl_omitir",{p_revision:revision,p_token:row.token});
+      if (session !== plSession) return;
+      if (!error && data === false) {
+        plWaiting = null;
+        plNote.textContent = "La cola cambió. Revisa la nueva posición.";
+      }
+    } catch (_) {
+      // Una respuesta de red perdida aún puede confirmarse desde el puente.
+    } finally {
+      if (session === plSession) {
+        plSending = false;
+        await readPlaylist();
+      }
+    }
+  }
+
+  const songOf = r => (Array.isArray(r.songs) ? r.songs[0] : r.songs) || {};
+  const labelOf = r => String(r.username_snapshot || "").trim() ||
+    (/^admin(?:-karaoke)?:/.test(r.client_token || "") ? "Administrador" : "Usuario no identificado");
+  const foldQueue = s => String(s || "").normalize("NFC").trim().toLowerCase();
+  function sameTrack(pl, other) {
+    if (pl.song_id && other.song_id) return pl.song_id === other.song_id;
+    return foldQueue(pl.artist) === foldQueue(other.artist) && foldQueue(pl.title) === foldQueue(other.title);
+  }
+  function queueRows() {
+    const blocked = [...queueRequests,...queuePlaying].filter(x => !isKaraoke(x))
+      .map(r => ({...songOf(r),song_id:r.song_id}));
+    if (plCurrent && ["Playlist","Request"].includes(plCurrent.source)) blocked.push(plCurrent);
+    const library = (plState?.live ? plState.tracks : []).filter(t => !blocked.some(r => sameTrack(t,r)));
+    const count = Math.max(0,5-queueRequests.length);
+    return [...queueRequests.slice(0,queueExpanded ? undefined : 5).map(request => ({request})),
+            ...library.slice(0,count).map(track => ({track}))];
+  }
+
+  let lastQueueKey = "";
+  function queueKey() {
+    return JSON.stringify([plState,plWaiting,plCurrent,queueRequests,queuePlaying,queueExpanded,queueActionBusy]);
+  }
+  function renderQueueIfChanged() {
+    if (lastQueueKey !== queueKey()) renderQueue();
+  }
+  plMore.onclick = () => { queueExpanded = !queueExpanded; renderQueue(); };
+
+  function renderQueue() {
+    if (adminArea.classList.contains("hidden")) return;
+    if (queueRequests.length <= 5) queueExpanded = false;
+    lastQueueKey = queueKey();
+    const rows = queueRows();
+    const current = queuePlaying.find(r => r.id === plCurrent?.request_id);
+    plNow.textContent = current ? labelOf(current) : "";
+    queuedRequestsCardEl.hidden = !rows.length && !plState && !plNote.textContent;
+    queueEl.replaceChildren();
+    queueCount.textContent = String(rows.length);
+    plMore.hidden = queueRequests.length <= 5;
+    plMore.textContent = queueExpanded ? "Ver solo cinco" : "Ver todas ("+queueRequests.length+")";
+    if (!rows.length) {
+      const msg = document.createElement("div");
+      msg.className = "meta";
+      msg.textContent = plState?.live ? "Sin más canciones pendientes en este ciclo." : "Esperando la playlist del iMac.";
+      queueEl.append(msg);
+    }
+    rows.forEach(({request,track},i) => {
+      const song = track || songOf(request);
+      const karaoke = request && isKaraoke(request);
+      const admin = request && /^admin(?:-karaoke)?:/.test(request.client_token || "");
+      const kind = track ? "pl" : karaoke ? "karaoke" : admin ? "admin" : "client";
+      const card = document.createElement("article");
+      card.className = "q-row q-" + kind;
+      function el(tag,cls,value) {
+        const item = document.createElement(tag);
+        item.className = cls;
+        item.textContent = value;
+        return item;
+      }
+      const info = el("div","q-info","");
+      const head = el("div","q-head","");
+      const badge = track ? "PL" : karaoke ? "Karaoke" : admin ? "Admin" : "Cliente";
+      head.append(el("span","q-badge",badge));
+      if (request) {
+        if (!admin || karaoke) head.append(el("span","q-user",labelOf(request)));
+        const approved = new Date(request.accepted_at || request.requested_at);
+        if (Number.isFinite(+approved)) head.append(el("span","q-time",approved.toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit",hour12:false})));
+      }
+      info.append(head,el("div","q-title",song.title || "Canción desconocida"),el("div","q-artist",song.artist || "Artista desconocido"));
+      const actions = el("div","queue-actions","");
+      function action(label,desc,fn,disabled,cls) {
+        const btn = el("button",cls,label);
+        btn.type = "button";
+        btn.disabled = !!disabled;
+        btn.setAttribute("aria-label",desc+" · "+song.title);
+        btn.title = desc;
+        btn.onclick = fn;
+        actions.append(btn);
+      }
+      if (track) {
+        const revision = plState.revision;
+        action([plWaiting?.token,plState.skip].includes(track.token) ? "Omitiendo…" : "Omitir",
+          "Omitir durante este ciclo",()=>omitPL(track,revision),plWaiting || plState.skip,"q-omit");
+      } else {
+        if (!karaoke) {
+          action("↑","Subir",()=>moveQueue(request.id,-1),queueActionBusy || i===0 || isKaraoke(queueRequests[i-1]),"primary");
+          action("↓","Bajar",()=>moveQueue(request.id,1),queueActionBusy || i===queueRequests.length-1,"primary");
+        }
+        action("Rechazar","Rechazar solicitud",()=>cancelQueueRequest(request.id),queueActionBusy,"danger");
+      }
+      card.append(el("span","q-pos",String(i+1)),info,actions);
+      queueEl.append(card);
+    });
+    document.getElementById("plOffline").hidden = !plState || plState.live || !rows.length;
+  }
+
+  let queueReload = false;
   async function loadRequests() {
-    if (requestsLoading) return;
+    if (requestsLoading) { queueReload = true; return; }
     requestsLoading = true;
+    try {
 
     const { data, error } = await db
       .from("requests")
@@ -2188,7 +2403,6 @@
       showError(adminStatus, `No se pudieron cargar las solicitudes: ${error.message}`);
       pendingCount.textContent = "";
       queueCount.textContent = "";
-      requestsLoading = false;
       return;
     }
 
@@ -2199,27 +2413,18 @@
       .filter(r => r.status === "accepted")
       .sort(compareQueue);
 
-    const queue = [...playing, ...acceptedQueue];
-
+    queuePlaying = playing;
+    queueRequests = acceptedQueue;
     pendingRequestsCardEl.hidden = pending.length === 0;
-    queuedRequestsCardEl.hidden = queue.length === 0;
-
-    pendingCount.textContent =
-      pending.length === 1 ? "1" : `${pending.length}`;
-
-    queueCount.textContent =
-      queue.length === 1 ? "1" : `${queue.length}`;
-
+    pendingCount.textContent = String(pending.length);
     adminStatus.className = "muted";
-    adminStatus.textContent =
-      `${pending.length} pendiente${pending.length === 1 ? "" : "s"} · ` +
-      `${queue.length} en cola`;
+    adminStatus.textContent = `${pending.length} pendiente${pending.length === 1 ? "" : "s"} · ` +
+      `${acceptedQueue.length} solicitud${acceptedQueue.length===1?"":"es"} en cola`;
 
     refreshInfo.textContent =
       `Actualizado: ${new Date().toLocaleTimeString()} · información en vivo`;
 
     requestsEl.innerHTML = "";
-    queueEl.innerHTML = "";
 
     if (!pending.length) {
       requestsEl.innerHTML = '<div class="muted" style="padding:10px 0;">No hay solicitudes pendientes.</div>';
@@ -2279,102 +2484,12 @@
       }
     }
 
-    if (!queue.length) {
-      queueEl.innerHTML = '<div class="muted" style="padding:10px 0;">No hay solicitudes aprobadas en cola.</div>';
-    } else {
-      if (playing.length) {
-        const request = playing[0];
-        const song = Array.isArray(request.songs) ? request.songs[0] : request.songs;
-
-        const card = document.createElement("article");
-        card.className = "card";
-
-        const artist = document.createElement("div");
-        artist.className = "song-artist";
-        artist.textContent = song?.artist ?? "Artista desconocido";
-
-        const title = document.createElement("div");
-        title.className = "song-title";
-        title.textContent = song?.title ?? "Canción desconocida";
-
-        const user = document.createElement("div");
-        user.className = "request-user";
-        user.textContent = request.username_snapshot || (String(request.client_token || "").startsWith("admin-karaoke:") ? "Administrador" : "Usuario no identificado");
-
-        const meta = document.createElement("div");
-        meta.className = "ok";
-        meta.textContent = "▶ REPRODUCIENDO AHORA";
-
-        card.append(user, artist, title, meta);
-        queueEl.appendChild(card);
-      }
-
-      acceptedQueue.forEach((request, index) => {
-        const song = Array.isArray(request.songs) ? request.songs[0] : request.songs;
-
-        const card = document.createElement("article");
-        card.className = "card";
-
-        const artist = document.createElement("div");
-        artist.className = "song-artist";
-        artist.textContent = song?.artist ?? "Artista desconocido";
-
-        const title = document.createElement("div");
-        title.className = "song-title";
-        title.textContent = song?.title ?? "Canción desconocida";
-
-        const user = document.createElement("div");
-        user.className = "request-user";
-        user.textContent = request.username_snapshot || (String(request.client_token || "").startsWith("admin-karaoke:") ? "Administrador" : "Usuario no identificado");
-
-        const meta = document.createElement("div");
-        meta.className = "meta queue-position-time";
-        const approvedAt = new Date(request.accepted_at || request.requested_at);
-        meta.textContent = `${index + 1} · ${approvedAt.toLocaleTimeString("es-CO", {hour:"2-digit", minute:"2-digit", hour12:false})}`;
-        meta.title = `Posición ${index + 1} · aprobada: ${approvedAt.toLocaleString("es-CO")}`;
-
-        const actions = document.createElement("div");
-        actions.className = "queue-actions";
-
-        const up = document.createElement("button");
-        up.className = "primary";
-        up.textContent = "↑";
-        up.title = "Subir";
-        up.disabled = queueActionBusy || index === 0;
-        up.onclick = () => moveQueue(index, -1);
-
-        const down = document.createElement("button");
-        down.className = "primary";
-        down.textContent = "↓";
-        down.title = "Bajar";
-        down.disabled = queueActionBusy || index === acceptedQueue.length - 1;
-        down.onclick = () => moveQueue(index, 1);
-
-        const remove = document.createElement("button");
-        remove.className = "danger";
-        remove.textContent = "RECHAZAR";
-        remove.title = "Rechazar solicitud";
-        remove.disabled = queueActionBusy;
-        remove.onclick = () => cancelQueueRequest(request.id);
-
-        if (isKaraoke(request)) {
-          meta.textContent = "KARAOKE · "+meta.textContent;
-          actions.append(remove);
-        } else {
-          up.disabled=queueActionBusy || index===0 || isKaraoke(acceptedQueue[index-1]);
-          up.onclick=()=>moveQueue(request.id,-1);
-          down.onclick=()=>moveQueue(request.id,1);
-          actions.append(up,down,remove);
-        }
-        actions.append(meta);
-        card.append(user, artist, title, actions);
-        queueEl.appendChild(card);
-      });
-    }
-
+    renderQueue();
     await loadHistory();
-
-    requestsLoading = false;
+    } finally {
+      requestsLoading = false;
+      if (queueReload) { queueReload=false; void loadRequests(); }
+    }
   }
 
   async function saveQueueOrder(orderedIds) {
@@ -2427,11 +2542,6 @@
     if (await saveQueueOrder(orderedIds)) {
       await loadRequests();
     }
-  }
-
-  function dataPlayingCount() {
-    const marker = queueEl.querySelector(".ok");
-    return marker ? 1 : 0;
   }
 
   async function cancelQueueRequest(id) {
@@ -2531,7 +2641,7 @@
 
       const jobs = [];
       if (needsRequests) jobs.push(loadRequests());
-      if (needsNowPlaying) jobs.push(loadNowPlaying());
+      if (needsNowPlaying) jobs.push(loadNowPlaying(),readPlaylist());
       if (needsMode) jobs.push(loadRequestMode());
 
       await Promise.all(jobs);
@@ -2645,6 +2755,7 @@ async function init() {
   });
 
   refreshBtn.addEventListener("click", async () => {
+    void readPlaylist();
     await loadRequestMode();
     await loadNowPlaying();
     await loadRequests();
