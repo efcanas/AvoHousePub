@@ -822,7 +822,7 @@
     #queueNote:not(:empty),#plOffline { margin-top:10px; font-size:13px; color:#dedfdf; }
     @media (max-width:570px) {
       #queue .q-row { gap:6px 7px; grid-template-columns:18px minmax(0,1fr) auto; }
-      #queue :is(.q-client,.q-admin) :is(.q-info,.queue-actions) { grid-column:2/-1; }
+      #queue :is(.q-client,.q-admin,.q-pl) :is(.q-info,.queue-actions) { grid-column:2/-1; }
       #queue .queue-actions button { padding:0 9px; }
     }
 </style>
@@ -2254,11 +2254,12 @@
     const changed = JSON.stringify(next) !== JSON.stringify(plState);
     plState = next;
     if (plWaiting && !plSending) {
-      const ack = next?.done === plWaiting.token;
+      const ack = next?.done === plWaiting.token && next.revision !== plWaiting.revision;
       const replaced = next?.live && next.revision !== plWaiting.revision;
       if (ack || replaced || Date.now() - plWaiting.at > 15000) {
-        plNote.textContent = ack ? "Omitida en este ciclo." :
-          "No se confirmó la omisión. Revisa la cola actual.";
+        plNote.textContent = ack
+          ? (plWaiting.moving ? "Orden guardado." : "Omitida en este ciclo.")
+          : (plWaiting.moving ? "No se confirmó el cambio de orden." : "No se confirmó la omisión.") + " Revisa la cola actual.";
         plWaiting = null;
       } else {
         setTimeout(() => { if (plPolling && plWaiting) readPlaylist(); }, 850);
@@ -2269,15 +2270,25 @@
     if (changed || !plWaiting) renderQueueIfChanged();
   }
 
-  async function omitPL(row, revision) {
-    if (plWaiting || plSending || plState?.skip || plState?.revision !== revision) return;
+  async function updatePL(row, revision, direction) {
+    if (plWaiting || plSending || plState?.skip || plState?.moving ||
+        !plState?.live || plState.revision !== revision) return;
+    const visible = queueRows();
+    const index = visible.findIndex(r => r.track?.token === row.token);
+    if (index < 0 || ![-1,0,1].includes(direction)) return;
+    const moving = direction !== 0;
+    const neighbor = visible[index + direction]?.track;
+    if (moving && (!row.movable || !neighbor?.movable)) return;
     const session = plSession;
-    plWaiting = {token: row.token, revision, at: Date.now()};
+    plWaiting = {token: row.token, revision, moving, at: Date.now()};
     plSending = true;
     plNote.textContent = "Esperando confirmación del iMac…";
     renderQueue();
     try {
-      const {data,error} = await db.rpc("ahtv_pl_omitir",{p_revision:revision,p_token:row.token});
+      const args = {p_revision:revision,p_token:row.token};
+      const {data,error} = moving
+        ? await db.rpc("ahtv_pl_mover",{...args,p_destino:neighbor.token})
+        : await db.rpc("ahtv_pl_omitir",args);
       if (session !== plSession) return;
       if (!error && data === false) {
         plWaiting = null;
@@ -2374,8 +2385,15 @@
       }
       if (track) {
         const revision = plState.revision;
-        action([plWaiting?.token,plState.skip].includes(track.token) ? "Omitiendo…" : "Omitir",
-          "Omitir durante este ciclo",()=>omitPL(track,revision),plWaiting || plState.skip,"q-omit");
+        const busy = !!(plWaiting || plSending || plState.skip || plState.moving);
+        const pendingSkip = plState.skip === track.token ||
+          (plWaiting?.token === track.token && !plWaiting.moving);
+        if (track.movable) {
+          action("↑","Subir",()=>updatePL(track,revision,-1),busy || !rows[i-1]?.track?.movable,"primary");
+          action("↓","Bajar",()=>updatePL(track,revision,1),busy || !rows[i+1]?.track?.movable,"primary");
+        }
+        action(pendingSkip ? "Omitiendo…" : "Omitir",
+          "Omitir durante este ciclo",()=>updatePL(track,revision,0),busy,"q-omit");
       } else {
         if (!karaoke) {
           action("↑","Subir",()=>moveQueue(request.id,-1),queueActionBusy || i===0 || isKaraoke(queueRequests[i-1]),"primary");
