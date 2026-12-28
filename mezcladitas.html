@@ -173,7 +173,7 @@ transition:0.3s;
 transform:scale(1.05);
 }
 
-/* Marca provisional de producto no disponible: Aloha */
+/* Disponibilidad de las mezcladitas */
 .product-unavailable-media{
   position:relative;
   overflow:hidden;
@@ -373,6 +373,7 @@ color:white;
 
 
 /* Estado y avisos del catálogo dinámico */
+body.menu-data-pending[data-menu-section="mezcladitas"] #menuContent,
 body.menu-data-pending[data-menu-section="firma"] #menuContent{visibility:hidden}
 body.menu-data-pending[data-menu-section="firma"] .spacer{visibility:hidden}
 .menu-status{
@@ -510,10 +511,10 @@ body.avochristmas-modal-open{
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="app.js"></script>
-<script src="menu-public.js?v=20261202-2" defer></script>
+<script src="menu-public.js?v=20261228-1" defer></script>
 </head>
 
-<body class="menu-data-pending avochristmas-modal-open" data-menu-section="mezcladitas">
+<body class="avochristmas-modal-open" data-menu-section="mezcladitas">
 
 <header class="header">
   <img src="LogoPrincipal.png" class="logo" alt="AvoHouse Pub">
@@ -528,6 +529,7 @@ body.avochristmas-modal-open{
 </header>
 
 <div class="container" id="menuContent">
+<p class="menu-status" role="status">Consulta la disponibilidad con el personal mientras se actualiza el menú.</p>
 
 <!-- DORADA -->
 <div class="category dorada-title">DORADA</div>
@@ -543,12 +545,8 @@ body.avochristmas-modal-open{
 <div class="price">$20.000</div>
 </div>
 
-<div class="product-card product-card-unavailable" aria-label="Aloha: temporalmente no disponible para la venta">
-<div class="product-unavailable-media">
-<img src="productos/Aloha.webp" alt="Aloha - temporalmente no disponible" loading="eager" decoding="async">
-<span class="product-unavailable-cross" aria-hidden="true"></span>
-<span class="product-unavailable-label">NO DISPONIBLE</span>
-</div>
+<div class="product-card">
+<img src="productos/Aloha.webp" alt="Aloha" loading="eager" decoding="async">
 <div class="price">$20.000</div>
 </div>
 

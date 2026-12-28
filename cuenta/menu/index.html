@@ -54,6 +54,9 @@ body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.79);z-inde
 .item-preview.neon-extranjera{box-shadow:0 0 10px #4da6ff,0 0 22px #4da6ff}
 .item-preview.neon-sin{box-shadow:0 0 10px #7fffd4,0 0 22px #7fffd4}
 .item-preview.neon-firma{box-shadow:0 0 12px #ffb347,0 0 25px #ffb347}
+.item-copy .availability{display:flex;align-items:center;gap:9px;min-height:37px;width:fit-content;cursor:pointer;font-size:13px;font-weight:600;margin-bottom:6px}
+.item-copy .availability input{width:19px;height:19px;margin:0;accent-color:#ce2727;cursor:pointer}
+.availability input:checked + span{color:#ff9999}
 .item-copy{min-width:0}
 .item-copy h3{margin:1px 0 4px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 .item-order{margin-bottom:10px;color:#8f98a3;font-size:11px}
@@ -209,6 +212,11 @@ body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.79);z-inde
       '<div class="item-copy">' +
         '<h3>' + escapeHtml(item.name) + '</h3>' +
         '<div class="item-order">Orden de presentación: ' + escapeHtml(item.display_order) + '</div>' +
+        (section.id === 'mezcladitas'
+          ? '<label class="availability"><input type="checkbox" data-unavailable="' + escapeHtml(item.id) +
+            '" aria-label="No disponible · ' + escapeHtml(item.name) + '"' + (item.is_unavailable ? ' checked' : '') +
+            '><span>No disponible</span></label>'
+          : '') +
         priceControl +
         '<div class="image-upload-form">' +
           '<label class="file-input">Seleccionar imagen' +
@@ -277,7 +285,7 @@ body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.79);z-inde
     clearNotice();
     const [sectionsResponse, itemsResponse] = await Promise.all([
       db.from('menu_sections').select('id,title,route,visible,sort_order,price_mode,show_names,updated_at').order('sort_order', {ascending:true}),
-      db.from('menu_items').select('id,section_id,name,image_path,price_amount,display_order,display_group,image_class,is_active,updated_at').order('section_id').order('display_order', {ascending:true})
+      db.from('menu_items').select('id,section_id,name,image_path,price_amount,display_order,display_group,image_class,is_active,is_unavailable,updated_at').order('section_id').order('display_order', {ascending:true})
     ]);
     if(sectionsResponse.error) throw sectionsResponse.error;
     if(itemsResponse.error) throw itemsResponse.error;
@@ -364,6 +372,33 @@ body::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.79);z-inde
       showLogin('La sesión se cerró correctamente.');
     }finally{
       $('logoutBtn').disabled = false;
+    }
+  });
+
+  $('menuSectionsGrid').addEventListener('change', async (event) => {
+    const box = event.target;
+    if(!box.matches('input[data-unavailable]')) return;
+    const item = state.items.find(row => row.id === box.dataset.unavailable && row.section_id === 'mezcladitas');
+    if(!item) return;
+    const next = box.checked;
+    box.disabled = true;
+    setItemStatus(item.id, 'Guardando disponibilidad…', 'working');
+    try{
+      const {data,error} = await db.from('menu_items')
+        .update({is_unavailable:next, updated_at:new Date().toISOString()})
+        .eq('section_id','mezcladitas').eq('id',item.id)
+        .select('id,is_unavailable,updated_at').single();
+      if(error || data?.is_unavailable !== next) throw error || new Error('Cambio sin confirmar');
+      Object.assign(item, data);
+      setItemStatus(item.id, item.name + (next ? ' queda como no disponible.' : ' vuelve a estar disponible.'));
+    }catch(error){
+      setItemStatus(item.id, 'No se pudo confirmar el cambio. Recarga el menú para verificarlo.', 'error');
+    }finally{
+      const current = document.querySelector('[data-unavailable="' + CSS.escape(item.id) + '"]');
+      if(current){
+        current.checked = item.is_unavailable;
+        current.disabled = false;
+      }
     }
   });
 

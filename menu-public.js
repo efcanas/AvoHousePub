@@ -108,8 +108,8 @@
     image.setAttribute("aria-label", "Ampliar imagen: " + (item.name || section.title));
     if (index === 0) image.fetchPriority = "high";
 
-    const isUnavailableAloha = section.id === "mezcladitas" && item.id === "aloha";
-    if (isUnavailableAloha) {
+    const isUnavailable = section.id === "mezcladitas" && item.is_unavailable === true;
+    if (isUnavailable) {
       const media = document.createElement("div");
       media.className = "product-unavailable-media";
 
@@ -122,11 +122,12 @@
       label.textContent = "NO DISPONIBLE";
       label.setAttribute("aria-hidden", "true");
 
+      image.setAttribute("aria-label", "Ampliar imagen de " + item.name + ", no disponible");
       media.appendChild(image);
       media.appendChild(cross);
       media.appendChild(label);
       card.classList.add("product-card-unavailable");
-      card.setAttribute("aria-label", "Aloha: temporalmente no disponible para la venta");
+      card.setAttribute("aria-label", item.name + ": temporalmente no disponible para la venta");
       card.appendChild(media);
     } else {
       card.appendChild(image);
@@ -330,7 +331,7 @@
 
       const { data: items, error: itemsError } = await client
         .from("menu_items")
-        .select("id,section_id,name,image_path,price_amount,display_order,display_group,image_class,is_active")
+        .select("id,section_id,name,image_path,price_amount,display_order,display_group,image_class,is_active,is_unavailable")
         .eq("section_id", section.id)
         .eq("is_active", true)
         .order("display_order", { ascending: true });
