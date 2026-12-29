@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AHtv. Modo de consulta por defecto. --subir fija la música en −17 LUFS, --volver en −18."""
+"""AHtv. Consulta por defecto. --lufs -16, --lufs -17 y --lufs -18 fijan el objetivo de música."""
 import ast
 import json
 import math
@@ -171,20 +171,24 @@ def copiar(texto):
         return False
 
 
-# Ambas opciones solo cambian el valor de "musica". La referencia incluye
+# Solo cambia el valor de "musica". La referencia incluye
 # el código, las rutas de la instalación y la configuración de Nivelación 1.
 NIVEL_1 = "73cde824d3b11f81a191ba28c49947793b97e1646ee8d120966361af71fc43f4"
+NIVEL_17 = "958e8fb8a08c9569a36116d2c3a424305f642ee6c4db4132d985fe59b1ad82c3"
 PL_2 = "bd22e950f0d871b72326979cc1e91feb1615e3f7359b32298c2e7194babc5588"
 ANTES = '_NIVEL_OBJETIVOS = {"musica": -18.0, "karaoke": -18.0, "promo": -18.0}'
-DESPUES = ANTES.replace('"musica": -18.0', '"musica": -17.0')
+LINEAS = {n: ANTES.replace('"musica": -18.0', f'"musica": {n}.0').encode()
+          for n in (-18, -17, -16)}
 
 
 def opciones(datos):
-    exigir(datos.count(ANTES.encode()) + datos.count(DESPUES.encode()) == 1,
+    exigir(sum(datos.count(linea) for linea in LINEAS.values()) == 1,
            "No se reconoce el objetivo de Nivelación 1.")
-    base = datos.replace(DESPUES.encode(), ANTES.encode(), 1)
-    exigir(huella(base) == NIVEL_1, "El puente no corresponde a la versión comprobada.")
-    return {-18: base, -17: base.replace(ANTES.encode(), DESPUES.encode(), 1)}
+    actual = next(linea for linea in LINEAS.values() if linea in datos)
+    versiones = {n: datos.replace(actual, linea, 1) for n, linea in LINEAS.items()}
+    exigir(huella(versiones[-18]) == NIVEL_1 and huella(versiones[-17]) == NIVEL_17,
+           "El puente no corresponde a la versión comprobada.")
+    return versiones
 
 
 def funciones(datos, meta, raiz):
@@ -221,7 +225,7 @@ def probar(datos, meta, raiz):
         exigir(g["_nivel_ajuste"](p) == (-6.0, "provisional"), "Cambió el ajuste provisional.")
 
 
-def cobertura(config, raiz, datos, meta):
+def cobertura(config, raiz, datos, meta, destino):
     g = funciones(datos, meta, raiz)
     bd = config / "AHtv_volumen_v1.sqlite3"
     exigir(bd.is_file(), "No se encontró la base de mediciones.")
@@ -232,6 +236,12 @@ def cobertura(config, raiz, datos, meta):
                 g["_nivel_memoria"][ruta] = ((tam,fecha,ino,cambio), i, tp)
     nombres = ("Música principal","Malucas","Karaoke local","Promos","Otras subcarpetas de música")
     cuenta = {n:[0,0] for n in nombres}
+    inferior, superior = sorted((meta, destino))
+    if inferior == superior:
+        inferior, superior = (-18, -17) if meta == -18 else (-17, -16)
+    def ajuste(dato, objetivo):
+        return max(-30.0, g["_nivel_ganancia"](dato[1], dato[2], objetivo)[0])
+
     mejoras = [0,0,0]
     musica = g["CARPETA_MUSICA"].resolve()
     malucas = (musica / "Malucas").resolve()
@@ -252,23 +262,28 @@ def cobertura(config, raiz, datos, meta):
                 continue
             c[0] += 1
             if tipo == "musica":
-                cambio = round(g["_nivel_ganancia"](dato[1],dato[2],-17)[0] -
-                               g["_nivel_ganancia"](dato[1],dato[2],-18)[0],1)
-                mejoras[0 if cambio == 1 else 1 if cambio > 0 else 2] += 1
+                cambio = round(ajuste(dato, superior) - ajuste(dato, inferior), 1)
+                mejoras[0 if cambio == superior-inferior else 1 if cambio > 0 else 2] += 1
         except OSError:
             continue
     print("Mediciones vigentes / vídeos encontrados")
     for nombre, (listos, total) in cuenta.items():
         if total or nombre != nombres[-1]:
             print(f"  {nombre} · {listos}/{total}")
-    print(f"Simulación de −18 a −17 LUFS en la música medida · +1 dB en {mejoras[0]}, "
-          f"subida parcial en {mejoras[1]}, sin subida en {mejoras[2]}.")
+    if destino < meta:
+        print(f"Simulación de {meta} a {destino} LUFS en la música medida · {destino-meta} dB en {mejoras[0]}, "
+              f"bajada parcial en {mejoras[1]}, sin bajada en {mejoras[2]}.")
+    else:
+        print(f"Simulación de {inferior} a {superior} LUFS en la música medida · +{superior-inferior} dB en {mejoras[0]}, "
+              f"subida parcial en {mejoras[1]}, sin subida en {mejoras[2]}.")
     return sum(mejoras)
 
 
 def instalar():
-    modo = sys.argv[1:] or ["--estado"]
-    exigir(modo in (["--estado"], ["--subir"], ["--volver"]), "Usa --subir, --volver o --estado.")
+    modo = tuple(sys.argv[1:]) or ("--estado",)
+    niveles = {("--lufs",str(n)): n for n in LINEAS}
+    exigir(modo in niveles or modo in (("--estado",), ("--subir",), ("--volver",)),
+           "Usa --estado o --lufs con -16, -17 o -18.")
     print("===== AHtv · VOLUMEN DE MÚSICA =====")
     config = PUENTE.parent.parent / "Config"
     estado = config / "ahtv_repertorio_estado.json"
@@ -280,10 +295,11 @@ def instalar():
     inicio = inventario()
     raw = PUENTE.read_bytes()
     versiones = opciones(raw)
-    actual = -18 if raw == versiones[-18] else -17
+    actual = next(n for n, codigo in versiones.items() if raw == codigo)
+    niveles.update({("--subir",): max(actual,-17), ("--volver",): -18, ("--estado",): actual})
+    destino = niveles[modo]
     print(f"Objetivos actuales · Música y Malucas {actual} LUFS · Karaoke y Promos −18 LUFS")
-    n = cobertura(config, raiz, raw, actual)
-    destino = {"--subir":-17, "--volver":-18, "--estado":actual}[modo[0]]
+    n = cobertura(config, raiz, raw, actual, destino)
     if destino == actual:
         print("Sin cambios ni reinicio.")
         return
@@ -291,7 +307,7 @@ def instalar():
     exigir((config/"AHtv_volumen.activo").is_file() and not (config/"AHtv_volumen.pausa").exists(),
            "La nivelación está desactivada o en pausa. Sin cambios.")
     previo = [v for k,v in inicio.items() if k != PUENTE]
-    permitidas = {huella(versiones[destino])}
+    permitidas = {huella(codigo) for nivel, codigo in versiones.items() if nivel != actual}
     if actual == -18:
         permitidas.add(PL_2)
     exigir(len(previo)==1 and previo[0] in permitidas, "No se reconoció el respaldo anterior. Sin cambios.")
